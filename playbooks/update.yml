@@ -1,0 +1,14 @@
+# Aktualizacja apt. Restart tylko gdy update_reboot_allowed=true i system tego wymaga.
+# Pi-hole po kolei (serial 1), reszta rownolegle.
+- name: Aktualizacja Pi-hole (po kolei)
+  hosts: "{{ target | default('linux') }}:&pihole"
+  become: true
+  serial: 1
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/apt-upgrade.yml
+
+- name: Aktualizacja pozostalych
+  hosts: "{{ target | default('linux') }}:!pihole"
+  become: true
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/apt-upgrade.yml

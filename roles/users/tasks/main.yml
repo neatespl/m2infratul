@@ -1,0 +1,82 @@
+# --- konto serwisowe Ansible: tylko klucz, sudo bez hasla ---
+- name: Konto serwisowe {{ ansible_service_user }}
+  ansible.builtin.user:
+    name: "{{ ansible_service_user }}"
+    comment: "Ansible (Semaphore nansible01, m2infratul)"
+    shell: /bin/bash
+    password: "!"
+    update_password: always
+
+- name: Klucz konta serwisowego (wylacznie ten jeden)
+  ansible.posix.authorized_key:
+    user: "{{ ansible_service_user }}"
+    key: "{{ ansible_service_pubkey }}"
+    exclusive: true
+  ignore_errors: "{{ ansible_check_mode }}"   # w --check konto moze jeszcze nie istniec
+  when: ansible_service_pubkey != "CHANGEME"
+
+- name: sudo bez hasla dla konta serwisowego
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-ansible
+    content: "{{ ansible_service_user }} ALL=(ALL) NOPASSWD: ALL\n"
+    mode: "0440"
+    validate: visudo -cf %s
+
+# --- konta administratorow ---
+- name: Konta uzytkownikow
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    comment: "{{ item.comment | default(omit) }}"
+    groups: "{{ item.groups | default([]) }}"
+    append: true
+    shell: "{{ item.shell | default('/bin/bash') }}"
+    password: "{{ item.password_hash if (item.password_hash | default('')) | length > 0 else omit }}"
+    update_password: always
+  loop: "{{ managed_users }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Klucze SSH uzytkownikow
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+  loop: "{{ managed_users | subelements('ssh_keys', skip_missing=True) }}"
+  loop_control: { label: "{{ item.0.name }}" }
+
+- name: Logowanie SSH haslem tylko dla wskazanych kont
+  ansible.builtin.template:
+    src: password-users.conf.j2
+    dest: /etc/ssh/sshd_config.d/90-password-users.conf
+    mode: "0644"
+  notify: Przeladuj sshd
+
+- name: Usun stary plik z recznej konfiguracji (2026-12-02)
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/90-neates-password.conf
+    state: absent
+  notify: Przeladuj sshd
+
+# --- AllowUsers (np. nweb01) ---
+- name: Odczytaj AllowUsers
+  ansible.builtin.command: "grep -E '^AllowUsers' {{ sshd_allowusers_file }}"
+  register: _allow
+  changed_when: false
+  failed_when: false
+  when: sshd_allowusers_file | length > 0
+
+- name: Dopisz konta do AllowUsers
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_allowusers_file }}"
+    regexp: '^AllowUsers'
+    line: "AllowUsers {{ ((_allow.stdout.split()[1:]) + [ansible_service_user] + (managed_users | map(attribute='name') | list)) | unique | join(' ') }}"
+    validate: sshd -t -f %s
+  when: sshd_allowusers_file | length > 0 and _allow.rc == 0
+  notify: Przeladuj sshd
+
+# --- konta do usuniecia ---
+- name: Usun konta
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ removed_users }}"

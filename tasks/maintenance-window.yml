@@ -1,0 +1,7 @@
+- name: Sprawdz okno serwisowe (Woloska od 20:30)
+  ansible.builtin.assert:
+    that: >-
+      (maintenance_window_start is not defined) or (force_outside_window | default(false) | bool) or
+      (now().strftime('%H:%M') >= maintenance_window_start) or (now().strftime('%H:%M') < '06:00')
+    fail_msg: "{{ inventory_hostname }}: poza oknem serwisowym ({{ maintenance_window_start | default('-') }}-06:00). Wymus: force_outside_window=true"
+    quiet: true

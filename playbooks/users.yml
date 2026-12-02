@@ -1,0 +1,5 @@
+- name: Konta uzytkownikow
+  hosts: "{{ target | default('linux') }}"
+  become: true
+  roles:
+    - users

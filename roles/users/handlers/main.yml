@@ -1,0 +1,10 @@
+- name: Test konfiguracji sshd
+  ansible.builtin.command: sshd -t
+  changed_when: false
+  listen: Przeladuj sshd
+
+- name: Reload ssh
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  listen: Przeladuj sshd

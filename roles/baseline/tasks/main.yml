@@ -1,0 +1,6 @@
+- name: Pakiety bazowe
+  ansible.builtin.apt:
+    name: "{{ baseline_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

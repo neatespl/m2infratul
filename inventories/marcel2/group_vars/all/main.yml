@@ -1,0 +1,32 @@
+# Konto serwisowe Ansible (klucz w Semaphore: "ansible-ssh").
+ansible_user: ansible
+ansible_service_user: ansible
+ansible_service_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBZB3/YPKjweI/x1Ka/NtnQF24uPKPLCVCDHUW2egggO ansible@nansible01-m2infratul"
+
+# Konta zarzadzane na wszystkich serwerach Linux.
+# password_hash: z vaulta (mkpasswd -m sha-512); bez hasha haslo nie jest zmieniane.
+managed_users:
+  - name: neates
+    comment: "neates"
+    groups: [sudo]
+    shell: /bin/bash
+    password_hash: "{{ vault_neates_password_hash | default('') }}"
+    ssh_password_login: true
+    ssh_keys: []
+
+# Konta do usuniecia ze wszystkich serwerow (np. byli uzytkownicy).
+removed_users: []
+
+# Pakiety bazowe na kazdym serwerze Linux.
+baseline_packages:
+  - curl
+  - git
+  - htop
+  - vim
+  - tmux
+  - rsync
+  - unattended-upgrades
+  - qemu-guest-agent
+
+# Aktualizacje: czy wolno restartowac po aktualizacji (gdy reboot-required).
+update_reboot_allowed: false

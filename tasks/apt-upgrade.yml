@@ -1,0 +1,22 @@
+- ansible.builtin.import_tasks: maintenance-window.yml
+
+- name: apt full-upgrade
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: dist
+    autoremove: true
+  register: _upg
+
+- name: Czy wymagany restart
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: _rr
+
+- name: Restart
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+  when: _rr.stat.exists and (update_reboot_allowed | bool)
+
+- name: Podsumowanie
+  ansible.builtin.debug:
+    msg: "zmiany={{ _upg.changed }} restart_wymagany={{ _rr.stat.exists }} restart_wykonany={{ _rr.stat.exists and (update_reboot_allowed | bool) }}"

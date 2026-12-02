@@ -1,0 +1,5 @@
+- name: Test polaczenia
+  hosts: "{{ target | default('linux') }}"
+  gather_facts: false
+  tasks:
+    - ansible.builtin.ping:

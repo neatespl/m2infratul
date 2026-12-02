@@ -1,0 +1,9 @@
+# Jednorazowo na nowym serwerze: zaklada konto serwisowe "ansible".
+# Uruchamiac kontem, ktore juz ma sudo, np. extra vars: {"target":"nowy01","bootstrap_user":"admneates"}
+- name: Bootstrap konta ansible
+  hosts: "{{ target }}"
+  become: true
+  vars:
+    ansible_user: "{{ bootstrap_user }}"
+  roles:
+    - users

@@ -1,0 +1,5 @@
+ansible_service_user: ansible
+ansible_service_pubkey: "CHANGEME"
+managed_users: []
+removed_users: []
+sshd_allowusers_file: ""

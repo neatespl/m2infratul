@@ -1,0 +1,5 @@
+- name: Pakiety bazowe
+  hosts: "{{ target | default('linux') }}"
+  become: true
+  roles:
+    - baseline
