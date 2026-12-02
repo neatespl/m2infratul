@@ -6,11 +6,10 @@ ansible_service_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBZB3/YPKjweI/x1Ka/
 # Konta zarzadzane na wszystkich serwerach Linux.
 # password_hash: z vaulta (mkpasswd -m sha-512); bez hasha haslo nie jest zmieniane.
 managed_users:
-  - name: neates
-    comment: "neates"
+  - name: admneates
     groups: [sudo]
     shell: /bin/bash
-    password_hash: "{{ vault_neates_password_hash | default('') }}"
+    password_hash: "{{ vault_admneates_password_hash | default('') }}"
     ssh_password_login: true
     ssh_keys: []
 

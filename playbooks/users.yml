@@ -1,5 +1,6 @@
 - name: Konta uzytkownikow
-  hosts: "{{ target | default('linux') }}"
+  # Proxmoxy (PVE) i PBS celowo wykluczone - konta tam zakladamy inaczej (osobny etap).
+  hosts: "{{ target | default('linux') }}:!proxmox:!pbs"
   become: true
   roles:
     - users
