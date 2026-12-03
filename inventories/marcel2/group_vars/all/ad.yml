@@ -1,0 +1,24 @@
+# Active Directory Marcel2
+ad_domain: marcel2.vet
+ad_realm: MARCEL2.VET
+ad_dcs:
+  - { name: m2rad01, ip: 10.1.1.13 }
+  - { name: m2wad01, ip: 10.2.1.4 }
+# OU z komputerami (lista do WinRM / KlinikaXP): OU -> lokalizacja
+ad_komputery_ou:
+  RADIOWA: R
+  WOLOSKA: W
+ad_komputery_base: "OU=!COMPUTERS,DC=MARCEL2,DC=VET"
+
+# KlinikaXP
+kxp_appdir: 'C:\BRI\KlinikaXP'
+kxp_instalatory:
+  R: '\\QRADIOWA\Public\KlinikaXP'
+  W: '\\QRADIOWA\Public\KlinikaXP'   # TODO: QNAP Woloska (net use X: na komputerze z Woloskiej); do tego czasu przez WAN z Radiowej
+kxp_serwer_lokalizacji:
+  R: m2rapp01
+  W: m2srvapp20
+kxp_min_mb: 50          # mniejszy instalator = uszkodzone pobieranie
+kxp_min_wiek_min: 60    # swiezszy = moze sie jeszcze kopiuje / synchronizuje
+kxp_okno_od: "20:30"    # od tej godziny: serwery bez "wymus", zamykanie uruchomionej KlinikaXP
+kxp_okno_do: "06:00"

@@ -158,6 +158,54 @@
         "vault"
       ],
       "survey_vars": []
+    },
+    {
+      "name": "AD: klient Kerberos",
+      "playbook": "playbooks/ad-client.yml",
+      "description": "m2ransible01: DNS marcel2.vet z DC, krb5.conf, ldapsearch (potrzebne do WinRM i listy komputerow)",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": []
+    },
+    {
+      "name": "AD: konto svc-ansible",
+      "playbook": "playbooks/ad-svc-ansible.yml",
+      "description": "Zaklada svc-ansible (haslo z vaulta, nigdy nie wygasa) i grupe M2-Ansible-Admins. Uruchamia administrator domeny.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "ad_admin_user", "title": "Administrator domeny (login)", "description": "np. neates", "type": "", "required": true},
+        {"name": "ad_admin_password", "title": "Haslo administratora", "description": "nie jest zapisywane", "type": "secret", "required": true},
+        {"name": "reset_hasla", "title": "Ustaw ponownie haslo svc-ansible z vaulta", "description": "domyslnie tylko przy zakladaniu", "type": "boolean"}
+      ]
+    },
+    {
+      "name": "Komputery Windows: lista z AD",
+      "playbook": "playbooks/komputery.yml",
+      "description": "OU RADIOWA i WOLOSKA: nazwa, lokalizacja, IP, czy WinRM odpowiada, ostatnie logowanie. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": []
+    },
+    {
+      "name": "KlinikaXP: aktualizacja",
+      "playbook": "playbooks/klinikaxp-update.yml",
+      "description": "Najnowsza aktualizacja skrocona z QNAP: najpierw M2RAPP01/M2SRVAPP20 (od 20:30 albo wymus), potem komputery lokalizacji, ktorej serwer ma juz nowa wersje. Od 20:30 zamyka uruchomiona KlinikaXP.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "wymus", "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)", "description": "", "type": "boolean"},
+        {"name": "tylko_serwery", "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)", "description": "np. zeby najpierw podniesc baze", "type": "boolean"},
+        {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = wszystkie z OU RADIOWA i WOLOSKA", "type": ""}
+      ]
     }
   ],
   "schedules": [

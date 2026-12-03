@@ -1,0 +1,53 @@
+# Klient AD na serwerze Ansible: DNS marcel2.vet przez DC, Kerberos (WinRM do Windows), ldapsearch (lista komputerow).
+- name: Pakiety Kerberos / LDAP
+  ansible.builtin.apt:
+    name: [krb5-user, ldap-utils, libsasl2-modules-gssapi-mit, python3-gssapi, python3-winrm]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: /etc/krb5.conf
+  ansible.builtin.copy:
+    dest: /etc/krb5.conf
+    mode: "0644"
+    content: |
+      # Zarzadzane przez Ansible (m2infratul roles/ad_client)
+      [libdefaults]
+          default_realm = {{ ad_realm }}
+          dns_lookup_kdc = true
+          dns_lookup_realm = false
+          rdns = false
+          dns_canonicalize_hostname = false
+          forwardable = false
+      [realms]
+          {{ ad_realm }} = {
+      {% for dc in ad_dcs %}
+              kdc = {{ dc.name }}.{{ ad_domain }}
+      {% endfor %}
+          }
+      [domain_realm]
+          .{{ ad_domain }} = {{ ad_realm }}
+          {{ ad_domain }} = {{ ad_realm }}
+
+- name: DNS - domena AD przez kontrolery domeny (systemd-resolved)
+  ansible.builtin.copy:
+    dest: /etc/systemd/resolved.conf.d/ad-{{ ad_domain }}.conf
+    mode: "0644"
+    content: |
+      # Zarzadzane przez Ansible (m2infratul roles/ad_client): nazwy {{ ad_domain }} z DC, reszta jak dotad
+      [Resolve]
+      DNS={{ ad_dcs | map(attribute='ip') | join(' ') }}
+      Domains=~{{ ad_domain }}
+  register: _resolved
+
+- name: Restart systemd-resolved
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  when: _resolved.changed
+
+- name: Test - nazwa z AD
+  ansible.builtin.command: getent hosts {{ ad_dcs[0].name }}.{{ ad_domain }}
+  changed_when: false

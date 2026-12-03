@@ -1,0 +1,7 @@
+# Serwer Ansible jako klient AD: DNS marcel2.vet z DC, Kerberos, ldapsearch (Semaphore: "AD: klient Kerberos").
+- name: Klient AD (Kerberos / LDAP / DNS)
+  hosts: "{{ target | default('m2ransible01', true) }}"
+  become: true
+  gather_facts: false
+  roles:
+    - ad_client

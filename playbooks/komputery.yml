@@ -1,0 +1,21 @@
+# Komputery Windows z AD (OU RADIOWA i WOLOSKA): ktory to komputer i czy da sie do niego polaczyc.
+# Semaphore: "Komputery Windows: lista z AD". Nic nie zmienia.
+#   IP      - z DNS domeny (brak = komputer nie rejestruje sie w DNS / dawno wylaczony)
+#   WinRM   - port 5985 odpowiada (NIE = wylaczony, poza siecia albo GPO WinRM jeszcze nie dziala)
+#   ost.log - lastLogonTimestamp z AD (aktualizowany co ~14 dni)
+- name: Komputery Windows z AD
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+    - name: Lista
+      ansible.builtin.debug:
+        msg: "{{ _tab.split('\n') }}"
+      vars:
+        _tab: |-
+          {{ '%-16s %-3s %-15s %-6s %-11s %s' | format('KOMPUTER', 'LOK', 'IP', 'WINRM', 'OST.LOG', 'SYSTEM / OPIS') }}
+          {% for c in ad_komputery %}
+          {{ '%-16s %-3s %-15s %-6s %-11s %s%s%s' | format(c.name, c.lok, c.ip or 'brak DNS', 'tak' if c.winrm else 'NIE', c.ostatnio or '-', c.system, (' / ' ~ c.opis) if c.opis else '', '' if c.wlaczony else '  [WYLACZONY W AD]') }}
+          {% endfor %}
+          Razem: {{ ad_komputery | length }} (R: {{ ad_komputery | selectattr('lok', 'eq', 'R') | list | length }}, W: {{ ad_komputery | selectattr('lok', 'eq', 'W') | list | length }}); WinRM odpowiada: {{ ad_komputery | selectattr('winrm') | list | length }}

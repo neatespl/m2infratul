@@ -1,0 +1,31 @@
+# Komputery z AD (OU z ad_komputery_ou) -> zmienna ad_komputery + grupy w inventory:
+#   ad_komputery (wszystkie wlaczone), ad_r / ad_w (wg lokalizacji); zmienna hosta kxp_lok (R/W).
+# Uruchamiac w play "hosts: localhost". Serwery z kxp_serwery sa pomijane (maja wlasna kolejnosc).
+- name: Komputery z AD (Kerberos + LDAP)
+  ansible.builtin.command:
+    argv: "{{ _argv.split() }}"
+  vars:
+    _argv: >-
+      python3 {{ playbook_dir }}/../scripts/ad_komputery.py --base={{ ad_komputery_base }} --domain={{ ad_domain }}
+      {% for ou, lok in ad_komputery_ou.items() %} --ou={{ ou }}={{ lok }}{% endfor %}
+      {% for dc in ad_dcs %} --dc={{ dc.name }}.{{ ad_domain }}{% endfor %}
+  environment:
+    AD_USER: "svc-ansible@{{ ad_realm }}"
+    AD_PASSWORD: "{{ vault_svc_ansible_password }}"
+  register: _ad_raw
+  changed_when: false
+
+- name: Lista komputerow
+  ansible.builtin.set_fact:
+    ad_komputery: "{{ _ad_raw.stdout | from_json }}"
+
+- name: Komputery do inventory
+  ansible.builtin.add_host:
+    name: "{{ item.name }}"
+    ansible_host: "{{ item.fqdn }}"
+    groups: [windows, ad_komputery, "ad_{{ item.lok | lower }}"]
+    kxp_lok: "{{ item.lok }}"
+  loop: "{{ ad_komputery | selectattr('wlaczony') | rejectattr('name', 'in', groups['kxp_serwery'] | default([])) | list }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.lok }}, {{ item.ip | default('-', true) }})"
+  changed_when: false

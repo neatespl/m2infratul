@@ -1,0 +1,14 @@
+# Windows: WinRM HTTP 5985 + Kerberos (szyfrowanie wiadomosci), konto domenowe svc-ansible.
+# svc-ansible: haslo tylko w vaulcie (wygenerowane, nikt go nie zna); lokalny admin przez grupe M2-Ansible-Admins (GPO).
+# Wymaga na serwerze Ansible roli ad_client (krb5.conf, DNS domeny) i ansible_host = pelna nazwa DNS (SPN HTTP/<fqdn>).
+ansible_connection: winrm
+ansible_port: 5985
+ansible_winrm_scheme: http
+ansible_winrm_transport: kerberos
+ansible_winrm_kinit_mode: managed
+ansible_user: "svc-ansible@{{ ad_realm }}"
+ansible_password: "{{ vault_svc_ansible_password }}"
+# runas = nowe logowanie z haslem -> dostep do udzialow sieciowych (QNAP, LDAP) bez problemu "double hop"
+ansible_become_method: runas
+ansible_become_user: "svc-ansible@{{ ad_domain }}"
+ansible_become_password: "{{ vault_svc_ansible_password }}"

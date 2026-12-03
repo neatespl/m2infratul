@@ -1,0 +1,66 @@
+# Konto serwisowe svc-ansible w AD (Semaphore: "AD: konto svc-ansible"). Uruchamia administrator domeny.
+# Ankieta:
+#   ad_admin_user     - login administratora domeny (np. neates; domena dopisywana automatycznie)
+#   ad_admin_password - haslo (pole ukryte, nie jest nigdzie zapisywane)
+#   reset_hasla       - ustaw ponownie haslo z vaulta (domyslnie tylko przy zakladaniu)
+# Konto: haslo 40 znakow z vaulta (vault_svc_ansible_password, nikt go nie zna), nigdy nie wygasa, uzytkownik nie moze
+# go zmienic, "konto jest poufne i nie moze byc delegowane", czlonek M2-Ansible-Admins (GPO -> lokalni Administratorzy).
+- name: AD - svc-ansible
+  hosts: m2rad01
+  gather_facts: false
+  vars:
+    ansible_user: "{{ (ad_admin_user | regex_replace('^.*\\\\', '') | regex_replace('@.*$', '')) ~ '@' ~ ad_realm }}"
+    ansible_password: "{{ ad_admin_password }}"
+    ad_base: "DC=MARCEL2,DC=VET"
+    svc_path: "CN=Users,{{ ad_base }}"
+  tasks:
+    - name: Dane administratora
+      ansible.builtin.assert:
+        that: [ad_admin_user | default('') | length > 0, ad_admin_password | default('') | length > 0]
+        fail_msg: "Podaj w ankiecie login i haslo administratora domeny"
+        quiet: true
+
+    - name: Grupa M2-Ansible-Admins
+      microsoft.ad.group:
+        name: M2-Ansible-Admins
+        scope: global
+        category: security
+        path: "{{ svc_path }}"
+        description: "Ansible (m2ransible01): lokalni Administratorzy na komputerach z OU RADIOWA/WOLOSKA i M2RAPP01/M2SRVAPP20 (GPO)"
+        state: present
+
+    - name: Konto svc-ansible
+      microsoft.ad.user:
+        name: svc-ansible
+        sam_account_name: svc-ansible
+        upn: "svc-ansible@{{ ad_domain }}"
+        path: "{{ svc_path }}"
+        display_name: "svc-ansible (Ansible m2ransible01)"
+        description: "Konto serwisowe Ansible/Semaphore m2ransible01 - WinRM. Haslo tylko w vaulcie m2infratul."
+        password: "{{ vault_svc_ansible_password }}"
+        update_password: "{{ 'always' if (reset_hasla | default(false) | bool) else 'on_create' }}"
+        password_never_expires: true
+        user_cannot_change_password: true
+        enabled: true
+        groups:
+          add: [M2-Ansible-Admins]
+        state: present
+
+    - name: Konto poufne - bez delegowania (Kerberos)
+      ansible.windows.win_powershell:
+        script: |
+          $u = Get-ADUser svc-ansible -Properties AccountNotDelegated
+          if (-not $u.AccountNotDelegated) { Set-ADAccountControl -Identity svc-ansible -AccountNotDelegated $true; $Ansible.Changed = $true }
+
+    - name: Stan konta
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          Get-ADUser svc-ansible -Properties PasswordNeverExpires, CannotChangePassword, AccountNotDelegated, PasswordLastSet, MemberOf |
+            Select-Object SamAccountName, UserPrincipalName, Enabled, PasswordNeverExpires, CannotChangePassword, AccountNotDelegated,
+                          @{ n = 'PasswordLastSet'; e = { $_.PasswordLastSet.ToString('yyyy-MM-dd HH:mm') } },
+                          @{ n = 'Grupy'; e = { ($_.MemberOf | ForEach-Object { ($_ -split ',')[0] -replace '^CN=' }) -join ', ' } }
+      register: _st
+
+    - ansible.builtin.debug:
+        var: _st.output

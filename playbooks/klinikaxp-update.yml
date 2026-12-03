@@ -1,0 +1,120 @@
+# KlinikaXP - aktualizacja serwerow i komputerow (Semaphore: "KlinikaXP: aktualizacja").
+# Ankieta:
+#   wymus         - serwery TERAZ, takze przed 20:30 (uruchomiona KlinikaXP na serwerach zostanie zamknieta)
+#   tylko_serwery - tylko M2RAPP01 i M2SRVAPP20 (np. zeby najpierw podniesc baze)
+#   komputery     - tylko te komputery (nazwy, przecinki); puste = wszystkie z OU RADIOWA i WOLOSKA
+# Kolejnosc:
+#   1. instalator: najnowsza "Aktualizacja skrocona ... do wersji X" (Nazwa produktu) w folderze KlinikaXP na QNAP
+#   2. serwery (M2RAPP01, M2SRVAPP20) - tylko od 20:30 albo z "wymus"
+#   3. komputery lokalizacji, ktorej serwer MA JUZ wersje X (osobno Radiowa i Woloska);
+#      uruchomiona KlinikaXP: od 20:30 zamykana, wczesniej komputer pominiety
+#   4. raport: ZAINSTALOWANO / AKTUALNA / NIE ZAINSTALOWANO (powod); zadanie na czerwono, gdy cos sie nie wgralo
+- name: Przygotowanie - godzina i komputery z AD
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Okno (od {{ kxp_okno_od }} do {{ kxp_okno_do }})
+      ansible.builtin.set_fact:
+        kxp_okno: "{{ now().strftime('%H:%M') >= kxp_okno_od or now().strftime('%H:%M') < kxp_okno_do }}"
+        kxp_godzina: "{{ now().strftime('%H:%M') }}"
+
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Instalator (odczyt na M2RAPP01)
+  hosts: m2rapp01
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Najnowszy instalator skrocony
+      ansible.windows.win_powershell:
+        parameters:
+          Folder: "{{ kxp_instalatory['R'] }}"
+          MinMB: "{{ kxp_min_mb }}"
+          MinWiek: "{{ kxp_min_wiek_min }}"
+        script: |
+          param([string]$Folder, [int]$MinMB, [int]$MinWiek)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $all = @(foreach ($f in (Get-ChildItem -LiteralPath $Folder -Filter '*.exe' -File)) {
+            $vi = $f.VersionInfo; $t = "$($vi.ProductName) $($vi.FileDescription)"
+            if ($t -match '(?i)skr.con' -and $t -match '\d+\.\d+\.\d+\.\d+') {
+              [pscustomobject]@{ Plik = $f.Name; Wersja = [version]$matches[0]; MB = [math]::Round($f.Length / 1MB, 1)
+                                 Wiek = [int]((Get-Date) - $f.LastWriteTime).TotalMinutes; Opis = ("$($vi.ProductName)").Trim() } } })
+          if (-not $all) { throw "w $Folder brak instalatora 'Aktualizacja skrocona ... do wersji X' (Nazwa produktu)" }
+          $b = $all | Sort-Object @{ e = { $_.Wersja }; Descending = $true }, @{ e = { $_.Wiek }; Descending = $false } | Select-Object -First 1
+          if ($b.MB -lt $MinMB) { throw "$($b.Plik): $($b.MB) MB < $MinMB MB - uszkodzone pobieranie? Pobierz ponownie" }
+          if ($b.Wiek -lt $MinWiek) { throw "$($b.Plik) ma dopiero $($b.Wiek) min - moze sie jeszcze kopiuje; uruchom ponownie za chwile" }
+          $Ansible.Result = @{ plik = $b.Plik; wersja = $b.Wersja.ToString(); mb = $b.MB; opis = $b.Opis }
+      become: true
+      register: _inst
+
+    - name: Cel
+      ansible.builtin.set_fact:
+        kxp_cel: "{{ _inst.result.wersja }}"
+        kxp_plik: "{{ _inst.result.plik }}"
+      delegate_to: localhost
+      delegate_facts: true
+
+    - name: Instalator
+      ansible.builtin.debug:
+        msg: "{{ _inst.result.plik }}: {{ _inst.result.opis }} ({{ _inst.result.mb }} MB) -> wersja {{ _inst.result.wersja }}"
+
+- name: Serwery (od 20:30 albo "wymus")
+  hosts: kxp_serwery
+  gather_facts: false
+  vars:
+    kxp_cel: "{{ hostvars['localhost'].kxp_cel }}"
+    kxp_plik: "{{ hostvars['localhost'].kxp_plik }}"
+    kxp_zabij: "{{ hostvars['localhost'].kxp_okno | bool or (wymus | default(false) | bool) }}"
+    kxp_pomin: >-
+      {{ '' if kxp_zabij | bool else 'przed ' ~ kxp_okno_od ~ ' (jest ' ~ hostvars['localhost'].kxp_godzina ~ ') - zaznacz "wymus"' }}
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/klinikaxp-install.yml
+
+- name: Komputery (gdy serwer lokalizacji ma juz nowa wersje)
+  hosts: "{{ (komputery | default('', true) | lower | replace(' ', '')) or 'ad_komputery' }}"
+  gather_facts: false
+  vars:
+    kxp_cel: "{{ hostvars['localhost'].kxp_cel }}"
+    kxp_plik: "{{ hostvars['localhost'].kxp_plik }}"
+    kxp_zabij: "{{ hostvars['localhost'].kxp_okno | bool }}"
+    _srv: "{{ kxp_serwer_lokalizacji[kxp_lok] }}"
+    _srv_ver: "{{ hostvars[_srv].kxp_status.po | default('', true) }}"
+    kxp_pomin: >-
+      {{ 'tylko serwery (ankieta)' if (tylko_serwery | default(false) | bool)
+         else ('czeka: serwer ' ~ _srv ~ ' ma ' ~ (_srv_ver or 'nieznana wersje') ~ ' < ' ~ kxp_cel)
+              if (not _srv_ver or _srv_ver is version(kxp_cel, '<'))
+         else '' }}
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/klinikaxp-install.yml
+
+- name: Raport
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Wyniki
+      ansible.builtin.set_fact:
+        _wyn: >-
+          {{ _wyn | default([]) + [{'host': item, 'lok': hostvars[item].kxp_lok | default('?'), 's': hostvars[item].kxp_status}] }}
+      loop: "{{ groups['kxp_serwery'] + (groups['ad_komputery'] | default([])) }}"
+      when: hostvars[item].kxp_status is defined
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Raport (instalator {{ kxp_plik }} -> {{ kxp_cel }})
+      ansible.builtin.debug:
+        msg: "{{ _txt.split('\n') }}"
+      vars:
+        _txt: |-
+          {% for stan in ['ZAINSTALOWANO', 'AKTUALNA', 'NIE ZAINSTALOWANO', 'POMINIETY'] %}
+          {% set rows = _wyn | default([]) | selectattr('s.stan', 'eq', stan) | list %}
+          === {{ stan }}: {{ rows | length }}
+          {% for r in rows | sort(attribute='lok,host') %}
+            {{ '%-16s %s  %-11s -> %-11s %s' | format(r.host, r.lok, r.s.przed, r.s.po, r.s.opis) }}
+          {% endfor %}
+          {% endfor %}
+
+    - name: Nie wszystko sie wgralo
+      ansible.builtin.fail:
+        msg: "NIE ZAINSTALOWANO: {{ _wyn | default([]) | selectattr('s.stan', 'eq', 'NIE ZAINSTALOWANO') | map(attribute='host') | join(', ') }}"
+      when: _wyn | default([]) | selectattr('s.stan', 'eq', 'NIE ZAINSTALOWANO') | list | length > 0
