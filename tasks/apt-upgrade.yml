@@ -33,10 +33,16 @@
         upgrade: dist
         autoremove: true
       register: _upg
+
+    - name: Pi-hole - aktualizacja (pihole -up)
+      ansible.builtin.command: pihole -up
+      register: _phup
+      changed_when: "'up to date' not in _phup.stdout"
+      when: "'pihole' in group_names"
   rescue:
-    - name: Blad apt - zapisuje, kolejka idzie dalej, bez restartu
+    - name: Blad aktualizacji - zapisuje, kolejka idzie dalej, bez restartu
       ansible.builtin.set_fact:
-        _upd_blad: "apt: {{ ansible_failed_result.msg | default('blad') | truncate(300) }}"
+        _upd_blad: "{{ ansible_failed_task.name }}: {{ ansible_failed_result.msg | default('blad') | truncate(300) }}"
 
 - name: Czy wymagany restart
   ansible.builtin.stat:
@@ -63,19 +69,20 @@
   timeout: 300
   when: _do_reboot | bool
 
-- name: Po restarcie - test uslugi
+- name: Test uslugi (po restarcie lub aktualizacji Pi-hole)
   ansible.builtin.command: "{{ post_reboot_check_cmd }}"
   register: _pcheck
   changed_when: false
   retries: 12
   delay: 10
   until: _pcheck.rc == 0 and (_pcheck.stdout | length > 0)
-  when: (_do_reboot | bool) and (post_reboot_check_cmd is defined)
+  when: ((_do_reboot | bool) or (_phup.changed | default(false))) and (post_reboot_check_cmd is defined)
 
 - name: Podsumowanie
   ansible.builtin.debug:
     msg: >-
       pakiety: {{ 'zaktualizowane' if (_upg.changed | default(false)) else 'bez zmian' }};
+      {{ ('Pi-hole: ' ~ ('zaktualizowany' if _phup.changed else 'aktualny') ~ ';') if (_phup is defined and _phup.stdout is defined) else '' }}
       restart wymagany: {{ 'tak' if _rr.stat.exists else 'nie' }};
       restart: {{ 'WYKONANY (' ~ (_sysstate.stdout | default('?')) ~ ')' if (_do_reboot | bool)
                  else ('ZABRONIONY tu (reboot_forbidden) - zrob recznie' if (_rr.stat.exists and (reboot_forbidden | default(false) | bool))
