@@ -18,7 +18,7 @@
     content: |
       # {{ ansible_managed }}
       {% for s in needrestart_skip %}
-      $nrconf{override_rc}{qr(^{{ s }}\.service$)} = 0;
+      $nrconf{override_rc}{qr(^{{ s }}[@.])} = 0;
       {% endfor %}
     mode: "0644"
   when: needrestart_skip | default([]) | length > 0
