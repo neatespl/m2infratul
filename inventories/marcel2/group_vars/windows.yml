@@ -7,6 +7,9 @@ ansible_connection: winrm
 ansible_port: 5985
 ansible_winrm_scheme: http
 ansible_winrm_transport: ntlm
+# pierwsze logowanie svc-ansible na maszynie zaklada profil (moze trwac > 20 s)
+ansible_winrm_operation_timeout_sec: 60
+ansible_winrm_read_timeout_sec: 90
 ansible_user: "svc-ansible@{{ ad_domain }}"
 ansible_password: "{{ vault_svc_ansible_password }}"
 # runas = nowe logowanie z haslem -> dostep do udzialow sieciowych (QNAP, LDAP) bez problemu "double hop"
