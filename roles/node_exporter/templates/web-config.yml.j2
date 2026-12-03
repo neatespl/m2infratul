@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+basic_auth_users:
+  {{ node_exporter_basic_auth_user }}: '{{ node_exporter_bcrypt_hash }}'

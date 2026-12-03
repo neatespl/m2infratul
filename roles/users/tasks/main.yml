@@ -7,10 +7,10 @@
     password: "!"
     update_password: always
 
-- name: Klucz konta serwisowego (wylacznie ten jeden)
+- name: Klucz konta serwisowego (tylko ten + ansible_service_extra_pubkeys z host_vars)
   ansible.posix.authorized_key:
     user: "{{ ansible_service_user }}"
-    key: "{{ ansible_service_pubkey }}"
+    key: "{{ ([ansible_service_pubkey] + (ansible_service_extra_pubkeys | default([]))) | join('\n') }}"
     exclusive: true
   ignore_errors: "{{ ansible_check_mode }}"   # w --check konto moze jeszcze nie istniec
   when: ansible_service_pubkey != "CHANGEME"

@@ -1,0 +1,2 @@
+# Wezly Proxmox: aktualizacja tak, ale restart nigdy automatycznie (VM, HA, kworum) - recznie.
+reboot_forbidden: true

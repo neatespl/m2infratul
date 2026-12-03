@@ -1,0 +1,174 @@
+# --- 1. Kontroler (nansible01): ustal wersje i pobierz paczki (z weryfikacja sha256) ---
+- name: Najnowsza wersja z GitHub
+  ansible.builtin.uri:
+    url: https://api.github.com/repos/prometheus/node_exporter/releases/latest
+  register: _ne_rel
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+  when: node_exporter_version == 'latest'
+
+- name: Wersja i architektura
+  ansible.builtin.set_fact:
+    _ne_ver: "{{ (_ne_rel.json.tag_name | regex_replace('^v', '')) if node_exporter_version == 'latest' else node_exporter_version }}"
+    _ne_arch: "{{ node_exporter_arch_map[ansible_architecture] }}"
+
+- name: Paczki do pobrania na kontroler
+  ansible.builtin.set_fact:
+    _ne_arches: "{{ ansible_play_hosts | map('extract', hostvars, '_ne_arch') | unique | list }}"
+  run_once: true
+
+- name: Katalog cache na kontrolerze
+  ansible.builtin.file:
+    path: "{{ node_exporter_cache }}/{{ _ne_ver }}-{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ _ne_arches }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+
+- name: Pobierz paczki (sha256 z sha256sums.txt)
+  ansible.builtin.get_url:
+    url: "https://github.com/prometheus/node_exporter/releases/download/v{{ _ne_ver }}/node_exporter-{{ _ne_ver }}.linux-{{ item }}.tar.gz"
+    dest: "{{ node_exporter_cache }}/node_exporter-{{ _ne_ver }}.linux-{{ item }}.tar.gz"
+    checksum: "sha256:https://github.com/prometheus/node_exporter/releases/download/v{{ _ne_ver }}/sha256sums.txt"
+    mode: "0644"
+  loop: "{{ _ne_arches }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+
+- name: Rozpakuj paczki na kontrolerze
+  ansible.builtin.unarchive:
+    src: "{{ node_exporter_cache }}/node_exporter-{{ _ne_ver }}.linux-{{ item }}.tar.gz"
+    dest: "{{ node_exporter_cache }}/{{ _ne_ver }}-{{ item }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: "{{ node_exporter_cache }}/{{ _ne_ver }}-{{ item }}/node_exporter"
+  loop: "{{ _ne_arches }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  check_mode: false
+
+# --- 2. Serwer: instalacja / aktualizacja ---
+- name: Wersja obecnie zainstalowana
+  ansible.builtin.command: "{{ node_exporter_dir }}/node_exporter --version"
+  register: _ne_cur
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Grupa {{ node_exporter_user }}
+  ansible.builtin.group:
+    name: "{{ node_exporter_user }}"
+    system: true
+
+- name: Konto {{ node_exporter_user }}
+  ansible.builtin.user:
+    name: "{{ node_exporter_user }}"
+    group: "{{ node_exporter_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Katalog {{ node_exporter_dir }}
+  ansible.builtin.file:
+    path: "{{ node_exporter_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Binarka node_exporter
+  ansible.builtin.copy:
+    src: "{{ node_exporter_cache }}/{{ _ne_ver }}-{{ _ne_arch }}/node_exporter"
+    dest: "{{ node_exporter_dir }}/node_exporter"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart node_exporter
+
+- name: Haslo (web-config.yml)
+  ansible.builtin.template:
+    src: web-config.yml.j2
+    dest: "{{ node_exporter_dir }}/web-config.yml"
+    owner: root
+    group: "{{ node_exporter_user }}"
+    mode: "0640"
+  notify: Restart node_exporter
+
+- name: Usluga systemd
+  ansible.builtin.template:
+    src: node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    mode: "0644"
+  notify: Restart node_exporter
+
+- name: Wlacz i uruchom
+  ansible.builtin.systemd:
+    name: node_exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Czy ufw jest aktywny
+  ansible.builtin.command: ufw status
+  register: _ufw
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: ufw - port node_exporter tylko z Prometheusa
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ node_exporter_prometheus_ip }}"
+    to_port: "{{ node_exporter_port | string }}"
+    proto: tcp
+    comment: node_exporter (Prometheus nmonitor)
+  when: "_ufw.rc == 0 and 'Status: active' in _ufw.stdout"
+
+- name: Zastosuj zmiany teraz
+  ansible.builtin.meta: flush_handlers
+
+- name: Test - bez hasla odmowa (401)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ node_exporter_port }}/metrics"
+    status_code: 401
+  register: _ne_test
+  retries: 5
+  delay: 2
+  until: _ne_test.status == 401
+  when: not ansible_check_mode
+
+# --- 3. Rejestracja w Prometheus (plik w /etc/prometheus/targets/node na nmonitor) ---
+- name: Rejestracja w Prometheus
+  ansible.builtin.template:
+    src: target.yml.j2
+    dest: "{{ node_exporter_targets_dir }}/{{ prometheus_instance }}.yml"
+    owner: prometheus
+    group: prometheus
+    mode: "0644"
+  delegate_to: "{{ groups['prometheus_server'][0] }}"
+  when: node_exporter_register | bool and (groups['prometheus_server'] | default([]) | length > 0)
+
+- name: Prometheus pobiera metryki (up=1)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:9090/api/v1/query?query={{ ('up{job=\"node\",instance=\"' ~ prometheus_instance ~ '\"}') | urlencode }}"
+  register: _ne_up
+  retries: 12
+  delay: 10
+  until: (_ne_up.json.data.result | length > 0) and (_ne_up.json.data.result[0].value[1] == '1')
+  delegate_to: "{{ groups['prometheus_server'][0] }}"
+  when: node_exporter_register | bool and (groups['prometheus_server'] | default([]) | length > 0) and not ansible_check_mode
+
+- name: Wynik
+  ansible.builtin.debug:
+    msg: >-
+      {{ prometheus_instance }}: node_exporter
+      {{ (_ne_cur.stdout | default('') | regex_search('version ([0-9.]+)', '\1') or ['brak']) | first }} -> {{ _ne_ver }} ({{ _ne_arch }});
+      Prometheus: {{ 'zarejestrowany, up=1' if (node_exporter_register | bool) else 'nie rejestrowany (node_exporter_register=false)' }}

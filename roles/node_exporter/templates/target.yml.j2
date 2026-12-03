@@ -1,0 +1,4 @@
+# Prometheus file_sd (job node). Zarzadzane przez Ansible (playbook node_exporter), host: {{ inventory_hostname }}
+- targets: ['{{ ansible_host | default(inventory_hostname) }}:{{ node_exporter_port }}']
+  labels:
+    instance: '{{ prometheus_instance }}'

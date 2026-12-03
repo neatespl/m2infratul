@@ -1,0 +1,7 @@
+# node_exporter: instaluje albo aktualizuje do najnowszej wersji (lub node_exporter_version),
+# ustawia haslo (web-config), ufw i rejestruje serwer w Prometheus na nmonitor (file_sd).
+- name: node_exporter
+  hosts: "{{ target | default('linux:proxmox', true) }}"
+  become: true
+  roles:
+    - node_exporter

@@ -1,14 +1,33 @@
-# Aktualizacja apt. Restart tylko gdy update_reboot_allowed=true i system tego wymaga.
-# Pi-hole po kolei (serial 1), reszta rownolegle.
+# Aktualizacja Linux (apt full-upgrade + autoremove).
+# Ankieta w Semaphore:
+#   target  - host lub grupa (puste = linux)
+#   restart - zaznaczone: restart, jesli system go wymaga (/var/run/reboot-required);
+#             wtedy serwery ida PO KOLEI, a nieudany restart zatrzymuje kolejke.
+# Nigdy nie restartowane automatycznie: reboot_forbidden=true (Proxmox, nansible01).
+# Pi-hole zawsze po kolei (DNS), po restarcie sprawdzany DNS.
 - name: Aktualizacja Pi-hole (po kolei)
-  hosts: "{{ target | default('linux') }}:&pihole"
+  hosts: "{{ target | default('linux', true) }}:&pihole"
   become: true
+  gather_facts: false
   serial: 1
+  ignore_unreachable: true
   tasks:
     - ansible.builtin.import_tasks: ../tasks/apt-upgrade.yml
 
 - name: Aktualizacja pozostalych
-  hosts: "{{ target | default('linux') }}:!pihole"
+  hosts: "{{ target | default('linux', true) }}:!pihole"
   become: true
+  gather_facts: false
+  serial: "{{ 1 if (restart | default(false) | bool) else '100%' }}"
+  ignore_unreachable: true
   tasks:
     - ansible.builtin.import_tasks: ../tasks/apt-upgrade.yml
+
+- name: Raport
+  hosts: "{{ target | default('linux', true) }}"
+  gather_facts: false
+  tasks:
+    - name: Bledy aktualizacji (zadanie konczy sie bledem, jesli byly)
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: {{ _upd_blad }}"
+      when: _upd_blad is defined

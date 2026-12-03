@@ -1,1 +1,4 @@
+# DNS - aktualizowac/restartowac po jednym, druga instancja trzyma DNS.
 update_serial: 1
+# Po restarcie: DNS musi odpowiadac, zanim pojdzie nastepny serwer (inaczej kolejka staje).
+post_reboot_check_cmd: "dig +short +time=2 +tries=1 @127.0.0.1 github.com A"

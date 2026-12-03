@@ -27,5 +27,3 @@ baseline_packages:
   - unattended-upgrades
   - qemu-guest-agent
 
-# Aktualizacje: czy wolno restartowac po aktualizacji (gdy reboot-required).
-update_reboot_allowed: false

@@ -1,7 +1,16 @@
-- name: Sprawdz okno serwisowe (Woloska od 20:30)
-  ansible.builtin.assert:
-    that: >-
-      (maintenance_window_start is not defined) or (force_outside_window | default(false) | bool) or
-      (now().strftime('%H:%M') >= maintenance_window_start) or (now().strftime('%H:%M') < '06:00')
-    fail_msg: "{{ inventory_hostname }}: poza oknem serwisowym ({{ maintenance_window_start | default('-') }}-06:00). Wymus: force_outside_window=true"
-    quiet: true
+# Okno serwisowe (np. Woloska od 20:30 do 06:00, group_vars/m2w.yml).
+# Poza oknem serwer jest POMIJANY (reszta kolejki idzie dalej). Wymuszenie: force_outside_window=true
+- name: Okno serwisowe
+  ansible.builtin.set_fact:
+    _w_ok: >-
+      {{ (maintenance_window_start is not defined) or (force_outside_window | default(false) | bool) or
+         (now().strftime('%H:%M') >= maintenance_window_start) or (now().strftime('%H:%M') < '06:00') }}
+
+- name: Poza oknem serwisowym - pomijam
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: POMINIETY - poza oknem serwisowym ({{ maintenance_window_start | default('-') }}-06:00). Wymus: force_outside_window=true"
+  when: not (_w_ok | bool)
+
+- name: Koniec dla serwera poza oknem
+  ansible.builtin.meta: end_host
+  when: not (_w_ok | bool)

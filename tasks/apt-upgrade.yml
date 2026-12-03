@@ -1,22 +1,72 @@
+- name: Polaczenie
+  ansible.builtin.ping:
+  register: _conn
+  ignore_unreachable: true
+
+- name: Niedostepny - pomijam
+  ansible.builtin.set_fact:
+    _upd_blad: "niedostepny (SSH)"
+  when: _conn.unreachable | default(false)
+
+- name: Koniec dla niedostepnego
+  ansible.builtin.meta: end_host
+  when: _conn.unreachable | default(false)
+
 - ansible.builtin.import_tasks: maintenance-window.yml
 
-- name: apt full-upgrade
-  ansible.builtin.apt:
-    update_cache: true
-    upgrade: dist
-    autoremove: true
-  register: _upg
+- name: Aktualizacja apt
+  block:
+    - name: apt full-upgrade
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+      register: _upg
+  rescue:
+    - name: Blad apt - zapisuje, kolejka idzie dalej, bez restartu
+      ansible.builtin.set_fact:
+        _upd_blad: "apt: {{ ansible_failed_result.msg | default('blad') | truncate(300) }}"
 
 - name: Czy wymagany restart
   ansible.builtin.stat:
     path: /var/run/reboot-required
   register: _rr
 
+- name: Decyzja o restarcie
+  ansible.builtin.set_fact:
+    _do_reboot: >-
+      {{ _rr.stat.exists and (restart | default(false) | bool)
+         and not (reboot_forbidden | default(false) | bool) and _upd_blad is not defined }}
+
 - name: Restart
   ansible.builtin.reboot:
-    reboot_timeout: 600
-  when: _rr.stat.exists and (update_reboot_allowed | bool)
+    reboot_timeout: 900
+    msg: "Ansible: restart po aktualizacji"
+  when: _do_reboot | bool
+
+- name: Po restarcie - stan systemu
+  ansible.builtin.command: systemctl is-system-running --wait
+  register: _sysstate
+  changed_when: false
+  failed_when: false
+  timeout: 300
+  when: _do_reboot | bool
+
+- name: Po restarcie - test uslugi
+  ansible.builtin.command: "{{ post_reboot_check_cmd }}"
+  register: _pcheck
+  changed_when: false
+  retries: 12
+  delay: 10
+  until: _pcheck.rc == 0 and (_pcheck.stdout | length > 0)
+  when: (_do_reboot | bool) and (post_reboot_check_cmd is defined)
 
 - name: Podsumowanie
   ansible.builtin.debug:
-    msg: "zmiany={{ _upg.changed }} restart_wymagany={{ _rr.stat.exists }} restart_wykonany={{ _rr.stat.exists and (update_reboot_allowed | bool) }}"
+    msg: >-
+      pakiety: {{ 'zaktualizowane' if (_upg.changed | default(false)) else 'bez zmian' }};
+      restart wymagany: {{ 'tak' if _rr.stat.exists else 'nie' }};
+      restart: {{ 'WYKONANY (' ~ (_sysstate.stdout | default('?')) ~ ')' if (_do_reboot | bool)
+                 else ('ZABRONIONY tu (reboot_forbidden) - zrob recznie' if (_rr.stat.exists and (reboot_forbidden | default(false) | bool))
+                 else ('pominiety (nie zaznaczono "restart")' if _rr.stat.exists else '-')) }}
+      {{ ('; BLAD: ' ~ _upd_blad) if _upd_blad is defined else '' }}
