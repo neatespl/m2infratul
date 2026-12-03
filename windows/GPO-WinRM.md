@@ -1,7 +1,10 @@
 # GPO: WinRM dla Ansible (m2ransible01)
 
 Cel: m2ransible01 (10.1.1.11) laczy sie z komputerami z OU `RADIOWA` / `WOLOSKA` oraz z M2RAPP01 i M2SRVAPP20
-przez WinRM (HTTP 5985, Kerberos, wiadomosci szyfrowane) na koncie `MARCEL2\svc-ansible`.
+przez WinRM (HTTP 5985, NTLM, wiadomosci szyfrowane) na koncie `MARCEL2\svc-ansible`.
+
+**Stan (2026-12-03):** GPO zalozone skryptem `windows/ad-ansible-setup.ps1` (na DC jako SYSTEM), polaczone z OU
+RADIOWA/WOLOSKA w `!COMPUTERS` i `!SERVERS`, filtr zabezpieczen: wszyscy (`-Wszystkie`). Ponizej opis reczny.
 
 Najpierw: Semaphore -> **AD: konto svc-ansible** (zaklada konto i grupe `M2-Ansible-Admins`).
 
