@@ -12,6 +12,17 @@
   ansible.builtin.meta: end_host
   when: _conn.unreachable | default(false)
 
+- name: needrestart - nie restartuj automatycznie wskazanych uslug (needrestart_skip)
+  ansible.builtin.copy:
+    dest: /etc/needrestart/conf.d/90-ansible-skip.conf
+    content: |
+      # {{ ansible_managed }}
+      {% for s in needrestart_skip %}
+      $nrconf{override_rc}{qr(^{{ s }}\.service$)} = 0;
+      {% endfor %}
+    mode: "0644"
+  when: needrestart_skip | default([]) | length > 0
+
 - ansible.builtin.import_tasks: maintenance-window.yml
 
 - name: Aktualizacja apt
