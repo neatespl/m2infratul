@@ -4,7 +4,9 @@
 
   Uruchomic RAZ jako administrator domeny, z katalogu, w ktorym lezy tez klinikaxp-update.ps1:
     powershell -ExecutionPolicy Bypass -File .\klinikaxp-serwer-setup.ps1
-  Opcje: -Baza 'C:\BRI\...\WOLOSKA.FDB'  gdy automatyczny wybor (najwiekszy *.FDB) trafi zle
+  Opcje: -AppDir 'D:\...\KlinikaXP'     gdy KlinikaXP na serwerze nie jest w C:\BRI\KlinikaXP (bin\klinika.exe
+                                        = wersja, do ktorej beda aktualizowane komputery tej lokalizacji)
+         -Baza 'C:\BRI\...\WOLOSKA.FDB'  gdy automatyczny wybor (najwiekszy *.FDB) trafi zle (baza tylko informacyjnie)
          -FbHaslo '...'                 gdy SYSDBA ma inne haslo niz domyslne
   Ponowne uruchomienie jest bezpieczne (aktualizuje kopie skryptu i zadanie).
 
@@ -17,6 +19,7 @@
 #Requires -RunAsAdministrator
 param(
   [string]$Folder  = 'C:\KlinikaXP-aktualizacje',
+  [string]$AppDir  = 'C:\BRI\KlinikaXP',
   [string]$Baza    = '',
   [string]$FbHaslo = ''
 )
@@ -60,7 +63,8 @@ Copy-Item -LiteralPath $src -Destination (Join-Path $prog 'klinikaxp-update.ps1'
 if ($FbHaslo) { Set-Content -LiteralPath (Join-Path $prog 'firebird.txt') -Value $FbHaslo -Encoding ASCII; Write-Host "Haslo SYSDBA zapisane w $prog\firebird.txt" }
 
 # 4. zadanie harmonogramu: co godzine + przy starcie, SYSTEM
-$arg = "-NoProfile -ExecutionPolicy Bypass -File `"$prog\klinikaxp-update.ps1`" -Tryb Serwer -Folder `"$Folder`""
+if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'bin\klinika.exe'))) { Write-Warning "brak $AppDir\bin\klinika.exe - podaj -AppDir, inaczej komputery nie beda aktualizowane" }
+$arg = "-NoProfile -ExecutionPolicy Bypass -File `"$prog\klinikaxp-update.ps1`" -Tryb Serwer -Folder `"$Folder`" -AppDir `"$AppDir`""
 if ($Baza) { $arg += " -Baza `"$Baza`"" }
 $tHour = New-ScheduledTaskTrigger -Daily -At '00:05'
 $tHour.Repetition = (New-ScheduledTaskTrigger -Once -At '00:05' -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
@@ -70,7 +74,7 @@ Register-ScheduledTask -TaskPath '\Marcel2\' -TaskName $task -Force `
   -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg) -Trigger $tHour, $tBoot `
   -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) `
   -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable -MultipleInstances IgnoreNew) `
-  -Description 'Wersja bazy KlinikaXP i klinika.exe -> stan.txt dla aktualizacji klientow; podsumowanie klientow. Skrypt: m2infratul/windows/klinikaxp-update.ps1' | Out-Null
+  -Description 'Wersja klinika.exe serwera (warunek aktualizacji klientow) i bazy -> stan.txt; podsumowanie klientow. Skrypt: m2infratul/windows/klinikaxp-update.ps1' | Out-Null
 Write-Host "Zadanie \Marcel2\$task zarejestrowane"
 
 # 5. pierwsze uruchomienie i wynik
@@ -81,7 +85,7 @@ do {
   $info = Get-ScheduledTaskInfo -TaskPath '\Marcel2\' -TaskName $task
   $state = (Get-ScheduledTask -TaskPath '\Marcel2\' -TaskName $task).State
 } until (($info.LastRunTime -ge $t0.AddSeconds(-2) -and $state -ne 'Running') -or ((Get-Date) - $t0).TotalSeconds -gt 120)
-Write-Host "`nWynik zadania: $($info.LastTaskResult) (0 = OK, 28 = nie odczytano wersji bazy)"
+Write-Host "`nWynik zadania: $($info.LastTaskResult) (0 = OK, 28 = blad odczytu - patrz blad= w stan.txt)"
 Write-Host "--- $Folder\stan.txt:"
 Get-Content -LiteralPath (Join-Path $Folder 'stan.txt') -ErrorAction SilentlyContinue
 Write-Host "--- log serwera:"

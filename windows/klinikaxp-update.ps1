@@ -5,25 +5,26 @@
     1. lokalizacja z adresu IP (10.1.* = R, 10.2.* = W), awaryjnie z nazwy witryny AD
     2. instalator: najnowsza "Aktualizacja skrocona ... do wersji X" w folderze KlinikaXP na QNAP lokalizacji
        (wersja z wlasciwosci pliku: Szczegoly -> Nazwa produktu); pelnych instalatorow nie uruchamia
-    3. WARUNEK: baza na serwerze lokalizacji ma juz te wersje - stan.txt z trybu Serwer
-       (ADM_PAR 'Glowna wersja systemu' >= X.YY). Do tego czasu komputer czeka (kod 10).
-       Brak aktualnego stanu serwera = brak aktualizacji (kod 27).
+    3. WARUNEK: KlinikaXP na serwerze WLASNEJ lokalizacji ma juz te wersje - stan.txt z trybu Serwer
+       (klinika.exe serwera >= X, pelny numer, np. 5.42.1.7). Do tego czasu komputer czeka (kod 10).
+       Brak aktualnego stanu serwera = brak aktualizacji (kod 27). Wersja bazy (ADM_PAR) tylko informacyjnie.
     4. pomija komputer, na ktorym KlinikaXP jest uruchomiona; instaluje po cichu; sprawdza wersje klinika.exe
     5. log: lokalnie C:\ProgramData\KlinikaXP-update\, na serwerze \\serwer\KlinikaXP$\logi\<komputer>.log
        i stan \\serwer\KlinikaXP$\klienci\<komputer>.txt
 
   Tryb Serwer: zadanie harmonogramu co godzine na M2RAPP01 / M2SRVAPP20 (zaklada klinikaxp-serwer-setup.ps1).
-    Czyta wersje bazy (isql, ADM_PAR) i klinika.exe serwera -> stan.txt; stany klientow -> podsumowanie.txt/.csv
+    Czyta wersje klinika.exe serwera (warunek dla klientow) i bazy (isql, ADM_PAR - informacyjnie) -> stan.txt;
+    stany klientow -> podsumowanie.txt/.csv
 
   Kody wyjscia (Klient):
     0  zaktualizowano / juz aktualna
-    10 pominiety: czeka na aktualizacje bazy, KlinikaXP uruchomiona, instalator swiezy (<60 min), brak KlinikaXP
+    10 pominiety: czeka na aktualizacje serwera, KlinikaXP uruchomiona, instalator swiezy (<60 min), brak KlinikaXP
     20 brak instalatora skroconego          21 instalator za maly (uszkodzone pobieranie?)
     22 instalator przekroczyl czas          23 instalator zakonczyl sie bledem
     24 po instalacji wersja sie nie zgadza  25 wersja za stara na aktualizacje skrocona - zainstaluj recznie pelna
     26 nieznana lokalizacja / brak dostepu do instalatorow
-    27 brak aktualnego stanu serwera (nie wiadomo, jaka wersje ma baza)          29 wyjatek
-  Kody wyjscia (Serwer): 0 OK, 28 nie odczytano wersji bazy, 29 wyjatek.
+    27 brak aktualnego stanu serwera (nie wiadomo, jaka wersje ma serwer)        29 wyjatek
+  Kody wyjscia (Serwer): 0 OK, 28 blad odczytu klinika.exe lub bazy (szczegoly w stan.txt: blad=), 29 wyjatek.
 #>
 param(
   [ValidateSet('Klient', 'Serwer')][string]$Tryb = 'Klient',
@@ -118,9 +119,9 @@ try {
       if (-not $ver['Glowna wersja systemu']) { $blad += "isql (kod $($p.ExitCode)): $(((Get-Content -LiteralPath $err -Raw) + '') -replace '\s+', ' ')".Trim() }
       Remove-Item -LiteralPath $sql, $out, $err -Force -ErrorAction SilentlyContinue
     }
-    $dbv = ConvertTo-Ver $ver['Glowna wersja systemu']
     $srvExe = Join-Path $AppDir 'bin\klinika.exe'
-    $srvVer = if (Test-Path -LiteralPath $srvExe) { ConvertTo-Ver (Get-Item -LiteralPath $srvExe).VersionInfo.FileVersion } else { '' }
+    $srvVer = if (Test-Path -LiteralPath $srvExe) { ConvertTo-Ver (Get-Item -LiteralPath $srvExe).VersionInfo.FileVersion } else { $null }
+    if (-not $srvVer) { $blad += "brak wersji $srvExe (podaj -AppDir) - klienci nie beda aktualizowani" }
 
     $stanTxt = @(
       "czas=$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
@@ -141,7 +142,7 @@ try {
       $h = Read-KV $f.FullName
       $uw = @()
       $wv = ConvertTo-Ver $h['wersja']
-      if ($wv -and $dbv -and [version]('{0}.{1}' -f $wv.Major, $wv.Minor) -gt $dbv) { $uw += 'NOWSZY NIZ BAZA' }
+      if ($wv -and $srvVer -and $wv -gt $srvVer) { $uw += 'NOWSZY NIZ SERWER' }
       if ($f.LastWriteTime -lt (Get-Date).AddDays(-7)) { $uw += 'brak raportu >7 dni' }
       [pscustomobject]@{ Komputer = $h['komputer']; Wersja = $h['wersja']; Kod = $h['kod']; Czas = $h['czas']; Uwagi = ($uw -join ', '); Opis = $h['opis'] }
     }) | Sort-Object Komputer
@@ -149,11 +150,11 @@ try {
     $byVer = @($rows | Group-Object Wersja | Sort-Object Name | ForEach-Object { "$($_.Name) x$($_.Count)" })
     $txt = @(
       "KlinikaXP - stan na $(Get-Date -Format 'yyyy-MM-dd HH:mm') (serwer $env:COMPUTERNAME)",
+      "klinika.exe na serwerze: $srvVer  <- komputery aktualizuja sie najwyzej do tej wersji",
       "Baza: $(if ($db) { $db.FullName }) - Glowna wersja systemu $($ver['Glowna wersja systemu']), Wersja bazy danych $($ver['Wersja bazy danych'])",
-      "klinika.exe na serwerze: $srvVer",
       $(if ($blad) { "BLAD: $($blad -join '; ')" }),
       "Komputery: $($rows.Count); wersje: $($byVer -join ', ')",
-      'Kody: 0 aktualna/zaktualizowana, 10 pominieta (czeka na baze / program uruchomiony), 2x blad - szczegoly w logi\<komputer>.log',
+      'Kody: 0 aktualna/zaktualizowana, 10 pominieta (czeka na serwer / program uruchomiony), 2x blad - szczegoly w logi\<komputer>.log',
       '')
     $txt += ($rows | Format-Table -AutoSize -Wrap | Out-String -Width 250)
     Set-Content -LiteralPath (Join-Path $Folder 'podsumowanie.txt') -Value $txt -Encoding UTF8
@@ -212,18 +213,17 @@ try {
     Done 25 "wersja $($script:Cur) za stara na aktualizacje skrocona do $($script:Target) - zainstaluj recznie pelna wersje"
   }
 
-  # warunek: baza danych juz w nowej wersji
-  if (-not $script:Srv) { Done 27 "brak dostepu do stanu serwera ($($kand -join ', ')) - bez potwierdzenia wersji bazy nie aktualizuje" }
+  # warunek: KlinikaXP na serwerze tej lokalizacji juz w tej (lub nowszej) wersji
+  if (-not $script:Srv) { Done 27 "brak dostepu do stanu serwera ($($kand -join ', ')) - bez potwierdzenia wersji serwera nie aktualizuje" }
   $stan = Read-KV (Join-Path $script:Srv 'stan.txt')
   Log "Stan serwera: czas $($stan['czas']), baza '$($stan['glowna_wersja_systemu'])' (schemat $($stan['wersja_bazy_danych'])), klinika.exe serwera $($stan['klinika_serwer'])$(if ($stan['blad']) { ", BLAD: $($stan['blad'])" })"
   $stanCzas = [datetime]::MinValue
   [void][datetime]::TryParseExact([string]$stan['czas'], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$stanCzas)
   if (((Get-Date) - $stanCzas).TotalHours -gt $MaxStanH) { Done 27 "stan serwera nieaktualny ($($stan['czas'])) - sprawdz zadanie 'KlinikaXP - stan serwera' na serwerze" }
-  $dbVer = ConvertTo-Ver $stan['glowna_wersja_systemu']
-  if (-not $dbVer) { Done 27 "serwer nie podal wersji bazy ($($stan['blad']))" }
-  $need = [version]('{0}.{1}' -f $script:Target.Major, $script:Target.Minor)
-  if ($dbVer -lt $need) { Done 10 "czekam na aktualizacje bazy: baza $dbVer < $need" }
-  Log "Baza $dbVer >= $need - mozna aktualizowac"
+  $srvVer = ConvertTo-Ver $stan['klinika_serwer']
+  if (-not $srvVer) { Done 27 "serwer nie podal wersji klinika.exe ($($stan['blad']))" }
+  if ($srvVer -lt $script:Target) { Done 10 "czekam na aktualizacje serwera: klinika.exe serwera $srvVer < $($script:Target)" }
+  Log "Serwer ma $srvVer >= $($script:Target) - mozna aktualizowac"
 
   if ($sizeMB -lt $MinSizeMB) { Done 21 "instalator podejrzanie maly ($sizeMB MB < $MinSizeMB MB) - pobierz ponownie" }
   if ($ageMin -lt $MinAgeMin) { Done 10 "instalator swiezy ($ageMin min) - moze sie jeszcze kopiuje, pomijam" }
