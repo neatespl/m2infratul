@@ -47,6 +47,8 @@
           $Ansible.Result = @{ plik = $b.Plik; wersja = $b.Wersja.ToString(); mb = $b.MB; opis = $b.Opis }
       become: true
       register: _inst
+      ignore_unreachable: true
+      ignore_errors: true
 
     - name: Cel
       ansible.builtin.set_fact:
@@ -54,10 +56,21 @@
         kxp_plik: "{{ _inst.result.plik }}"
       delegate_to: localhost
       delegate_facts: true
+      when: (_inst.result | default({})).wersja is defined
+
+    - name: Blad - serwery i komputery nie beda ruszane
+      ansible.builtin.set_fact:
+        kxp_blad: >-
+          {{ ('M2RAPP01 niedostepny (WinRM) - nie wiem, ktory instalator: ' if (_inst.unreachable | default(false))
+             else 'Instalator: ') ~ (_inst.msg | default('?') | truncate(300)) }}
+      delegate_to: localhost
+      delegate_facts: true
+      when: (_inst.result | default({})).wersja is not defined
 
     - name: Instalator
       ansible.builtin.debug:
         msg: "{{ _inst.result.plik }}: {{ _inst.result.opis }} ({{ _inst.result.mb }} MB) -> wersja {{ _inst.result.wersja }}"
+      when: (_inst.result | default({})).wersja is defined
 
 - name: Serwery (od 20:30 albo "wymus")
   hosts: kxp_serwery
@@ -69,6 +82,10 @@
     kxp_pomin: >-
       {{ '' if kxp_zabij | bool else 'przed ' ~ kxp_okno_od ~ ' (jest ' ~ hostvars['localhost'].kxp_godzina ~ ') - zaznacz "wymus"' }}
   tasks:
+    - name: Bez instalatora nic nie robie
+      ansible.builtin.meta: end_play
+      when: hostvars['localhost'].kxp_cel is not defined
+
     - ansible.builtin.import_tasks: ../tasks/klinikaxp-install.yml
 
 - name: Komputery (gdy serwer lokalizacji ma juz nowa wersje)
@@ -86,6 +103,10 @@
               if (not _srv_ver or _srv_ver is version(kxp_cel, '<'))
          else '' }}
   tasks:
+    - name: Bez instalatora nic nie robie
+      ansible.builtin.meta: end_play
+      when: hostvars['localhost'].kxp_cel is not defined
+
     - ansible.builtin.import_tasks: ../tasks/klinikaxp-install.yml
 
 - name: Raport
@@ -101,7 +122,12 @@
       loop_control:
         label: "{{ item }}"
 
-    - name: Raport (instalator {{ kxp_plik }} -> {{ kxp_cel }})
+    - name: Przerwane przed instalacja
+      ansible.builtin.fail:
+        msg: "{{ kxp_blad }}"
+      when: kxp_blad is defined
+
+    - name: Raport (instalator {{ kxp_plik | default('?') }} -> {{ kxp_cel | default('?') }})
       ansible.builtin.debug:
         msg: "{{ _txt.split('\n') }}"
       vars:
