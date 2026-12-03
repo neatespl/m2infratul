@@ -1,4 +1,7 @@
 # Klient AD na serwerze Ansible: DNS marcel2.vet przez DC, Kerberos (WinRM do Windows), ldapsearch (lista komputerow).
+- name: needrestart - wykluczenia (Semaphore nie moze sie zrestartowac w trakcie zadania)
+  ansible.builtin.include_tasks: "{{ playbook_dir }}/../tasks/needrestart-skip.yml"
+
 - name: Pakiety Kerberos / LDAP
   ansible.builtin.apt:
     name: [krb5-user, ldap-utils, libsasl2-modules-gssapi-mit, python3-gssapi, python3-winrm]

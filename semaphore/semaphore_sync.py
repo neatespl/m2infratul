@@ -103,7 +103,15 @@ def apply(fname, instance):
         if k["type"] == "none":
             kid["None"] = k["id"]
     for k in spec["keys"]:
-        secret = open(k["file"], encoding="utf-8").read()
+        try:
+            secret = open(k["file"], encoding="utf-8").read()
+        except OSError:   # np. uruchomione bez sudo: istniejacy klucz zostaje bez zmian
+            ex = next((c for c in cur_keys if c["name"] == k["name"]), None)
+            if not ex:
+                sys.exit(f"brak pliku {k['file']} dla nowego klucza {k['name']}")
+            kid[k["name"]] = ex["id"]
+            log("klucz", k["name"], "bez zmian (plik niedostepny)")
+            continue
         obj = {"name": k["name"], "type": k["type"], "project_id": pid}
         if k["type"] == "ssh":
             obj["ssh"] = {"login": k.get("login", ""), "private_key": secret, "passphrase": ""}

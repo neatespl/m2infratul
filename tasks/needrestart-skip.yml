@@ -1,0 +1,12 @@
+# needrestart: nie restartuj automatycznie uslug z needrestart_skip (np. semaphore, postgresql na serwerze Ansible).
+# Ladowac PRZED kazdym apt, ktory moze cos zaktualizowac.
+- name: needrestart - nie restartuj automatycznie wskazanych uslug (needrestart_skip)
+  ansible.builtin.copy:
+    dest: /etc/needrestart/conf.d/90-ansible-skip.conf
+    content: |
+      # Zarzadzane przez Ansible (tasks/apt-upgrade.yml, needrestart_skip)
+      {% for s in needrestart_skip %}
+      $nrconf{override_rc}{qr(^{{ s }}[@.])} = 0;
+      {% endfor %}
+    mode: "0644"
+  when: needrestart_skip | default([]) | length > 0
