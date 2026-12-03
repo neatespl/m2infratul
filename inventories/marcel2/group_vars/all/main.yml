@@ -12,6 +12,12 @@ managed_users:
     password_hash: "{{ vault_admneates_password_hash | default('') }}"
     ssh_password_login: true
     ssh_keys: []
+  - name: weterynarz
+    groups: [sudo]
+    shell: /bin/bash
+    password_hash: "{{ vault_weterynarz_password_hash | default('') }}"
+    ssh_password_login: true
+    ssh_keys: []
 
 # Konta do usuniecia ze wszystkich serwerow (np. byli uzytkownicy).
 removed_users: []

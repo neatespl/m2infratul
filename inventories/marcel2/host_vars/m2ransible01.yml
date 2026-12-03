@@ -1,0 +1,4 @@
+# Kontroler (Semaphore Marcel2) - restart przerwalby uruchomione zadanie; restartuj recznie.
+reboot_forbidden: true
+# needrestart nie moze restartowac Semaphore/bazy w trakcie aktualizacji (zabija uruchomione zadanie).
+needrestart_skip: [semaphore, postgresql]

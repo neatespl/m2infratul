@@ -1,0 +1,171 @@
+{
+  "project": "m2infratul",
+  "keys": [
+    {
+      "name": "ansible-ssh",
+      "type": "ssh",
+      "login": "ansible",
+      "file": "/opt/semaphore/keys/ansible_m2infratul"
+    },
+    {
+      "name": "github-deploy-m2infratul",
+      "type": "ssh",
+      "login": "",
+      "file": "/opt/semaphore/keys/github_m2infra"
+    },
+    {
+      "name": "vault",
+      "type": "login_password",
+      "login": "",
+      "file": "/opt/semaphore/keys/vault_m2infratul.pass"
+    }
+  ],
+  "repositories": [
+    {
+      "name": "m2infratul",
+      "git_url": "git@github.com:neatespl/m2infratul.git",
+      "git_branch": "main",
+      "key": "github-deploy-m2infratul"
+    }
+  ],
+  "inventories": [
+    {
+      "name": "m2infratul",
+      "type": "file",
+      "inventory": "inventories/marcel2/hosts.yml",
+      "key": "ansible-ssh",
+      "repository": "m2infratul"
+    }
+  ],
+  "environments": [
+    {
+      "name": "default",
+      "json": {}
+    },
+    {
+      "name": "harmonogram-aktualizacja",
+      "json": {
+        "target": "linux:!pbs",
+        "restart": true
+      }
+    }
+  ],
+  "templates": [
+    {
+      "name": "Ping",
+      "playbook": "playbooks/ping.yml",
+      "description": "",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Cel: host lub grupa (puste = linux)",
+          "description": "np. nansible01, pihole, linux"
+        }
+      ]
+    },
+    {
+      "name": "Konta",
+      "playbook": "playbooks/users.yml",
+      "description": "",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Cel: host lub grupa (puste = linux)",
+          "description": "np. nansible01, pihole, linux"
+        }
+      ]
+    },
+    {
+      "name": "Pakiety bazowe",
+      "playbook": "playbooks/baseline.yml",
+      "description": "",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Cel: host lub grupa (puste = linux)",
+          "description": "np. nansible01, pihole, linux"
+        }
+      ]
+    },
+    {
+      "name": "Aktualizacja",
+      "playbook": "playbooks/update.yml",
+      "description": "",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Cel: host lub grupa",
+          "description": "puste = domyslny zestaw"
+        },
+        {
+          "name": "restart",
+          "title": "Restart, jesli wymagany (serwery po kolei; Woloska tylko od 20:30)",
+          "type": "boolean",
+          "description": "Proxmox nigdy"
+        }
+      ]
+    },
+    {
+      "name": "node_exporter",
+      "playbook": "playbooks/node_exporter.yml",
+      "description": "",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Cel: host lub grupa",
+          "description": "puste = linux + proxmox"
+        }
+      ]
+    },
+    {
+      "name": "Aktualizacja (harmonogram)",
+      "playbook": "playbooks/update.yml",
+      "description": "Marcel2: niedziela 02:00, restart jesli wymagany (po kolei). Cel: linux:!pbs. Bez Proxmox/PBS; nansible01 bez restartu.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "harmonogram-aktualizacja",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": []
+    }
+  ],
+  "schedules": [
+    {
+      "name": "Marcel2: niedziela 02:00",
+      "template": "Aktualizacja (harmonogram)",
+      "cron": "0 2 * * 0",
+      "owner": "m2ransible01"
+    }
+  ]
+}
