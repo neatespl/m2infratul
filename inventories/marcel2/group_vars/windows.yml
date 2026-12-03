@@ -1,12 +1,13 @@
-# Windows: WinRM HTTP 5985 + Kerberos (szyfrowanie wiadomosci), konto domenowe svc-ansible.
+# Windows: WinRM HTTP 5985 + NTLM (wiadomosci szyfrowane), konto domenowe svc-ansible.
+# Kerberos przez WinRM nie dziala z pykerberos 1.1.14 z Ubuntu (brak szyfrowania WinRM, potrzebne >= 1.2.5 -> blad HTTP 500);
+# do Kerberosa wrocic po instalacji nowszego pykerberos albo przy HTTPS 5986.
 # svc-ansible: haslo tylko w vaulcie (wygenerowane, nikt go nie zna); lokalny admin przez grupe M2-Ansible-Admins (GPO).
-# Wymaga na serwerze Ansible roli ad_client (krb5.conf, DNS domeny) i ansible_host = pelna nazwa DNS (SPN HTTP/<fqdn>).
+# Wymaga na serwerze Ansible roli ad_client (DNS domeny, kinit/ldapsearch do listy komputerow).
 ansible_connection: winrm
 ansible_port: 5985
 ansible_winrm_scheme: http
-ansible_winrm_transport: kerberos
-ansible_winrm_kinit_mode: managed
-ansible_user: "svc-ansible@{{ ad_realm }}"
+ansible_winrm_transport: ntlm
+ansible_user: "svc-ansible@{{ ad_domain }}"
 ansible_password: "{{ vault_svc_ansible_password }}"
 # runas = nowe logowanie z haslem -> dostep do udzialow sieciowych (QNAP, LDAP) bez problemu "double hop"
 ansible_become_method: runas
