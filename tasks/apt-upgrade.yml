@@ -16,7 +16,7 @@
   ansible.builtin.copy:
     dest: /etc/needrestart/conf.d/90-ansible-skip.conf
     content: |
-      # {{ ansible_managed }}
+      # Zarzadzane przez Ansible (tasks/apt-upgrade.yml, needrestart_skip)
       {% for s in needrestart_skip %}
       $nrconf{override_rc}{qr(^{{ s }}[@.])} = 0;
       {% endfor %}
