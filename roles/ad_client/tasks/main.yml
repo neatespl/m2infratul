@@ -34,6 +34,12 @@
           .{{ ad_domain }} = {{ ad_realm }}
           {{ ad_domain }} = {{ ad_realm }}
 
+- name: Katalog resolved.conf.d
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    mode: "0755"
+
 - name: DNS - domena AD przez kontrolery domeny (systemd-resolved)
   ansible.builtin.copy:
     dest: /etc/systemd/resolved.conf.d/ad-{{ ad_domain }}.conf
