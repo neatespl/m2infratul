@@ -71,10 +71,18 @@
         if (-not (Test-Path -LiteralPath $Instalator)) { $r.opis += "brak dostepu do $Instalator"; return }
         $logDir = 'C:\ProgramData\KlinikaXP-update'
         New-Item -ItemType Directory -Force $logDir | Out-Null
-        $ilog = Join-Path $logDir ("inno-{0}-{1:yyyyMMdd-HHmmss}.log" -f [IO.Path]::GetFileNameWithoutExtension($Instalator), (Get-Date))
-        $p = Start-Process -FilePath $Instalator -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$ilog`"" -PassThru
-        $null = $p.Handle
-        if (-not $p.WaitForExit($TimeoutMin * 60000)) { $p.Kill(); $r.opis += "instalator przekroczyl $TimeoutMin min (log $ilog)"; return }
+        # 1. proba: domyslnie (instalator sam nadaje ACL); gdy jego krok ACL zawiedzie (kod 7, "nadac uprawnien")
+        #    -> 2. proba z /ACL=0 (uprawnienie Uzytkownicy:Modyfikacja nadane wyzej przez ten skrypt)
+        foreach ($proba in 1, 2) {
+          $ilog = Join-Path $logDir ("inno-{0}-{1:yyyyMMdd-HHmmss}-p{2}.log" -f [IO.Path]::GetFileNameWithoutExtension($Instalator), (Get-Date), $proba)
+          $argl = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=`"$ilog`"") + $(if ($proba -eq 2) { @('/ACL=0') } else { @() })
+          $p = Start-Process -FilePath $Instalator -ArgumentList $argl -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit($TimeoutMin * 60000)) { $p.Kill(); $r.opis += "instalator przekroczyl $TimeoutMin min (log $ilog)"; return }
+          if ($proba -eq 1 -and $p.ExitCode -eq 7 -and (Test-Path -LiteralPath $ilog) -and (Select-String -LiteralPath $ilog -Pattern 'uprawnie' -Quiet)) {
+            $r.opis += "krok ACL instalatora zawiodl - ponowienie z /ACL=0; "; continue }
+          break
+        }
         $new = V (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
         $r.po = "$new"
         if ($p.ExitCode -ne 0) {
