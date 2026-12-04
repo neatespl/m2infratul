@@ -78,7 +78,7 @@
         $new = V (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
         $r.po = "$new"
         if ($p.ExitCode -ne 0) {
-          $inno = if (Test-Path -LiteralPath $ilog) { (Select-String -LiteralPath $ilog -Pattern 'PrepareToInstall failed|Caught EAbort|Fatal' | Select-Object -First 2 | ForEach-Object { $_.Line.Trim() }) -join ' | ' }
+          $inno = if (Test-Path -LiteralPath $ilog) { $ll = @(Get-Content -LiteralPath $ilog); $ix = [array]::FindIndex($ll, [Predicate[string]]{ param($l) $l -match 'PrepareToInstall failed|Fatal' }); if ($ix -ge 0) { ($ll[[math]::Max(0, $ix - 12)..$ix] | ForEach-Object { ($_ -replace '^\d{4}-\d\d-\d\d \S+\s+', '').Trim() }) -join ' | ' } else { ($ll | Select-Object -Last 6) -join ' | ' } }
           $r.opis += "instalator zakonczyl sie kodem $($p.ExitCode) $inno (log $ilog)"; return }
         if ($new -lt $cv) { $r.opis += "po instalacji wersja $new < $cv (log $ilog)"; return }
         $r.stan = 'ZAINSTALOWANO'
