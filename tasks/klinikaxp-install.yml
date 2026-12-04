@@ -43,12 +43,12 @@
         $exe = Join-Path $AppDir 'bin\klinika.exe'
         if (-not (Test-Path -LiteralPath $exe)) { $r.stan = 'POMINIETY'; $r.opis = "brak $exe"; return }
         $cur = V (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-        $cel = [version]$Cel
+        $cv = [version]$Cel   # $cv == $Cel (PowerShell nie rozroznia wielkosci liter) - stad osobna nazwa
         $r.przed = "$cur"; $r.po = "$cur"
-        if ($cur -ge $cel) { $r.stan = 'AKTUALNA'; return }
+        if ($cur -ge $cv) { $r.stan = 'AKTUALNA'; return }
         if ($Pomin) { $r.opis = $Pomin; return }
-        if ($cel.Major -ne $cur.Major -or ($cel.Minor - $cur.Minor) -gt 1) {
-          $r.opis = "wersja $cur za stara na aktualizacje skrocona do $cel - zainstaluj recznie pelna [cur $($cur.GetType().Name) $($cur.Major).$($cur.Minor) cel $($cel.GetType().Name) $($cel.Major).$($cel.Minor) FileVersion=$((Get-Item -LiteralPath $exe).VersionInfo.FileVersion)]"; return }
+        if ($cv.Major -ne $cur.Major -or ($cv.Minor - $cur.Minor) -gt 1) {
+          $r.opis = "wersja $cur za stara na aktualizacje skrocona do $cv - zainstaluj recznie pelna"; return }
 
         $proc = @(Get-Process | Where-Object { $_.Path -like "$AppDir\*" })
         if ($proc) {
@@ -80,7 +80,7 @@
         if ($p.ExitCode -ne 0) {
           $inno = if (Test-Path -LiteralPath $ilog) { (Select-String -LiteralPath $ilog -Pattern 'PrepareToInstall failed|Caught EAbort|Fatal' | Select-Object -First 2 | ForEach-Object { $_.Line.Trim() }) -join ' | ' }
           $r.opis += "instalator zakonczyl sie kodem $($p.ExitCode) $inno (log $ilog)"; return }
-        if ($new -lt $cel) { $r.opis += "po instalacji wersja $new < $cel (log $ilog)"; return }
+        if ($new -lt $cv) { $r.opis += "po instalacji wersja $new < $cv (log $ilog)"; return }
         $r.stan = 'ZAINSTALOWANO'
         $Ansible.Changed = $true
       }
