@@ -240,6 +240,7 @@
       "survey_vars": [
         {"name": "wymus", "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)", "description": "", "type": "boolean"},
         {"name": "tylko_serwery", "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)", "description": "np. zeby najpierw podniesc baze", "type": "boolean"},
+        {"name": "serwery", "title": "Tylko te serwery (np. m2rapp01)", "description": "puste = oba", "type": ""},
         {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = wszystkie z OU RADIOWA i WOLOSKA", "type": ""}
       ]
     }

@@ -2,6 +2,7 @@
 # Ankieta:
 #   wymus         - serwery TERAZ, takze przed 20:30 (uruchomiona KlinikaXP na serwerach zostanie zamknieta)
 #   tylko_serwery - tylko M2RAPP01 i M2SRVAPP20 (np. zeby najpierw podniesc baze)
+#   serwery       - tylko te serwery (np. m2rapp01); puste = oba
 #   komputery     - tylko te komputery (nazwy, przecinki); puste = wszystkie z OU RADIOWA i WOLOSKA
 # Kolejnosc:
 #   1. instalator: najnowsza "Aktualizacja skrocona ... do wersji X" (Nazwa produktu) w folderze KlinikaXP na QNAP
@@ -73,7 +74,7 @@
       when: (_inst.result | default({})).wersja is defined
 
 - name: Serwery (od 20:30 albo "wymus")
-  hosts: kxp_serwery
+  hosts: "{{ (serwery | default('', true) | lower | replace(' ', '')) or 'kxp_serwery' }}"
   gather_facts: false
   vars:
     kxp_cel: "{{ hostvars['localhost'].kxp_cel }}"
