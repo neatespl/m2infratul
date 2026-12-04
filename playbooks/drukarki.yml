@@ -1,0 +1,86 @@
+# Drukarki: kolejki i porty TCP/IP na serwerach APP i komputerach + drukarki rozsylane przez GPO
+# (Semaphore: "Drukarki: kolejki i porty"). Np. przed zmiana adresu drukarki. NIC NIE ZMIENIA.
+# Ankieta: komputery (opcjonalnie, nazwy po przecinku; puste = serwery APP + wszystkie z AD).
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Drukarki na komputerach
+  hosts: "{{ (komputery | default('', true) | lower | replace(' ', '')) or 'kxp_serwery,ad_komputery' }}"
+  gather_facts: false
+  tasks:
+    - name: Dostepny?
+      ansible.windows.win_ping:
+      ignore_unreachable: true
+      register: _ping
+
+    - name: Niedostepny
+      ansible.builtin.set_fact:
+        dr_wynik: {kolejki: [], blad: niedostepny}
+      when: _ping.unreachable | default(false)
+
+    - ansible.builtin.meta: end_host
+      when: _ping.unreachable | default(false)
+
+    - name: Kolejki i porty
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $porty = @{}
+          foreach ($p in Get-PrinterPort) { $porty[$p.Name] = $(if ($p.PrinterHostAddress) { "TCP/IP " + $p.PrinterHostAddress } else { "$($p.Description)" }) }
+          $Ansible.Result = @{ kolejki = @(Get-Printer | Where-Object { $_.Name -notmatch '^(Microsoft|OneNote|Fax|Wyslij do|Send To|Adobe PDF)' } | ForEach-Object {
+            $t = if ($_.Type -eq 'Connection') { 'polaczenie' } else { 'lokalna' }
+            $port = if ($porty[$_.PortName]) { $porty[$_.PortName] } else { $_.PortName }
+            "$($_.Name) [$t] port=$($_.PortName) ($port)" + $(if ($_.Shared) { " UDOSTEPNIONA jako $($_.ShareName)" } else { '' }) }) }
+      register: _dr
+      ignore_errors: true
+
+    - name: Wynik
+      ansible.builtin.set_fact:
+        dr_wynik: "{{ _dr.result | default({'kolejki': []}) | combine({'blad': '' if _dr is succeeded else (_dr.msg | default('blad') | truncate(120))}) }}"
+
+- name: GPO i raport
+  hosts: m2rapp01
+  gather_facts: false
+  tasks:
+    - name: Drukarki z GPO (preferencje Printers.xml w SYSVOL)
+      ansible.windows.win_powershell:
+        parameters:
+          Domain: "{{ ad_domain }}"
+        script: |
+          param([string]$Domain)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $nazwy = @{}
+          foreach ($r in ([adsisearcher]'(objectClass=groupPolicyContainer)').FindAll()) { $nazwy[("$($r.Properties.cn[0])").ToUpper()] = "$($r.Properties.displayname[0])" }
+          $out = New-Object Collections.Generic.List[string]
+          foreach ($f in Get-ChildItem "\\$Domain\SYSVOL\$Domain\Policies" -Recurse -Filter Printers.xml -File) {
+            $g = ([regex]::Match($f.FullName, '\{[0-9A-Fa-f-]{36}\}')).Value.ToUpper()
+            [xml]$x = Get-Content -LiteralPath $f.FullName -Raw
+            foreach ($p in $x.Printers.ChildNodes) {
+              $pr = $p.Properties
+              $flt = @($p.Filters.ChildNodes | ForEach-Object { if ($_.min) { "IP $($_.min)-$($_.max)" } elseif ($_.name) { "$($_.LocalName -replace '^Filter','') $($_.name)" } else { $_.LocalName } }) -join ', '
+              $out.Add("[$($nazwy[$g])] $($p.LocalName) '$($p.name)' akcja=$($pr.action) sciezka=$($pr.path) ip=$($pr.ipAddress) port=$($pr.port) domyslna=$($pr.default) warunki: $flt")
+            }
+          }
+          $Ansible.Result = @($out)
+      become: true
+      register: _gpo
+
+    - name: Raport
+      ansible.builtin.debug:
+        msg: "{{ _txt.split('\n') }}"
+      vars:
+        _txt: |-
+          --- GPO:
+          {% for l in _gpo.result %}
+          {{ l }}
+          {% endfor %}
+          --- komputery:
+          {% for h in (groups['kxp_serwery'] + (groups['ad_komputery'] | default([]))) | sort if hostvars[h].dr_wynik is defined %}
+          {% set w = hostvars[h].dr_wynik %}
+          {{ h }}: {{ w.blad if w.blad else ((w.kolejki | join(' | ')) or '-') }}
+          {% endfor %}

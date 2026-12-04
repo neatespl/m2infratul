@@ -194,6 +194,18 @@
       "survey_vars": []
     },
     {
+      "name": "Drukarki: kolejki i porty",
+      "playbook": "playbooks/drukarki.yml",
+      "description": "Drukarki rozsylane przez GPO (sciezki, warunki IP) oraz kolejki i porty TCP/IP na M2RAPP01, M2SRVAPP20 i komputerach z AD - np. przed zmiana adresu drukarki. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = serwery APP + wszystkie z AD", "type": ""}
+      ]
+    },
+    {
       "name": "Komputery Windows: lista z AD",
       "playbook": "playbooks/komputery.yml",
       "description": "OU RADIOWA i WOLOSKA: nazwa, lokalizacja, IP, czy WinRM odpowiada, ostatnie logowanie. Nic nie zmienia.",
