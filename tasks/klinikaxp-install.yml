@@ -48,7 +48,7 @@
         if ($cur -ge $cel) { $r.stan = 'AKTUALNA'; return }
         if ($Pomin) { $r.opis = $Pomin; return }
         if ($cel.Major -ne $cur.Major -or ($cel.Minor - $cur.Minor) -gt 1) {
-          $r.opis = "wersja $cur za stara na aktualizacje skrocona do $cel - zainstaluj recznie pelna"; return }
+          $r.opis = "wersja $cur za stara na aktualizacje skrocona do $cel - zainstaluj recznie pelna [cur $($cur.GetType().Name) $($cur.Major).$($cur.Minor) cel $($cel.GetType().Name) $($cel.Major).$($cel.Minor) FileVersion=$((Get-Item -LiteralPath $exe).VersionInfo.FileVersion)]"; return }
 
         $proc = @(Get-Process | Where-Object { $_.Path -like "$AppDir\*" })
         if ($proc) {
