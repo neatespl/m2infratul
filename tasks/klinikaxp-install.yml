@@ -43,7 +43,7 @@
         $exe = Join-Path $AppDir 'bin\klinika.exe'
         if (-not (Test-Path -LiteralPath $exe)) { $r.stan = 'POMINIETY'; $r.opis = "brak $exe"; return }
         $cur = V (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-        $cv = [version]$Cel   # $cv == $Cel (PowerShell nie rozroznia wielkosci liter) - stad osobna nazwa
+        $cv = [version]$Cel   # osobna nazwa: zmienna "cel" bylaby tym samym co parametr [string]$Cel (PowerShell nie rozroznia wielkosci liter)
         $r.przed = "$cur"; $r.po = "$cur"
         if ($cur -ge $cv) { $r.stan = 'AKTUALNA'; return }
         if ($Pomin) { $r.opis = $Pomin; return }
