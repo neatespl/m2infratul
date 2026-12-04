@@ -42,6 +42,11 @@
             $k += @(Get-ChildItem "Registry::HKEY_USERS\$($u.PSChildName)\Printers\Connections" | ForEach-Object { "$($_.PSChildName -replace ',', '\') [polaczenie uzytkownika $n]" })
             $d = (Get-ItemProperty "Registry::HKEY_USERS\$($u.PSChildName)\Software\Microsoft\Windows NT\CurrentVersion\Windows").Device
             if ($d) { $k += "domyslna dla ${n}: $(($d -split ',')[0])" } }
+          # czy GPO z drukarkami jest zastosowane na komputerze i co mowi rozszerzenie GPP Drukarki
+          $gp = (gpresult /scope computer /r 2>$null) -join "`n"
+          $k += "GPO 'Windows - Network Printers' (komputer): " + $(if ($gp -match 'Windows - Network Printers') { 'ZASTOSOWANE' } else { 'brak na liscie zastosowanych' })
+          $k += @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Group Policy Printers' } -MaxEvents 3 |
+            ForEach-Object { "zdarzenie $($_.Id) $($_.TimeCreated.ToString('yyyy-MM-dd HH:mm')): " + (($_.Message -replace '\s+', ' ').Substring(0, [math]::Min(220, ($_.Message -replace '\s+', ' ').Length))) })
           $Ansible.Result = @{ kolejki = $k }
       register: _dr
       ignore_errors: true
