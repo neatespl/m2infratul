@@ -1,0 +1,73 @@
+# Adresy IP i sciezki \\serwer w GPO, skryptach NETLOGON i drukarkach AD (Semaphore: "AD: adresy IP w GPO").
+# Np. przed zmiana adresacji / VLAN-ow: co jest wpisane "na sztywno" (KlinikaXP, drukarki, zapora, dyski). NIC NIE ZMIENIA.
+# Czyta SYSVOL i NETLOGON (jak kazdy komputer domeny) z M2RAPP01 jako svc-ansible:
+#   - wszystkie pliki polityk: GPP (*.xml: drukarki, dyski, rejestr, pliki, zadania), Registry.pol (zapora, ustawienia), GptTmpl.inf, skrypty
+#   - dla kazdego trafienia: nazwa GPO, gdzie podpiete, plik, fragment tekstu
+#   - drukarki opublikowane w AD (printQueue) i wdrazane przez GPO (msPrint-ConnectionPolicy)
+- name: Adresy IP w GPO
+  hosts: m2rapp01
+  gather_facts: false
+  tasks:
+    - name: Przeszukanie SYSVOL, NETLOGON i drukarek AD
+      ansible.windows.win_powershell:
+        parameters:
+          Domain: "{{ ad_domain }}"
+        script: |
+          param([string]$Domain)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $ipRe = '(?<![\d.])(?:10|172|192)\.\d{1,3}\.\d{1,3}\.\d{1,3}(?:/\d{1,2})?(?![\d.])'
+          $uncRe = '\\\\[A-Za-z0-9][A-Za-z0-9._-]*(?=\\)'
+          # nazwy GPO i polaczenia
+          $gpo = @{}
+          foreach ($r in ([adsisearcher]'(objectClass=groupPolicyContainer)').FindAll()) {
+            $gpo[("$($r.Properties.cn[0])").ToUpper()] = @{ nazwa = "$($r.Properties.displayname[0])"; gdzie = New-Object Collections.Generic.List[string] } }
+          $s = [adsisearcher]'(gPLink=*)'; [void]$s.PropertiesToLoad.AddRange(@('gPLink', 'distinguishedName'))
+          foreach ($r in $s.FindAll()) {
+            $dn = "$($r.Properties.distinguishedname[0])"; $kr = ($dn -split ',(?=(OU|DC)=)')[0] -replace '^(OU|DC)=', ''
+            foreach ($m in [regex]::Matches("$($r.Properties.gplink[0])", '\{[0-9A-Fa-f-]{36}\}[^;]*;(\d)')) {
+              $g = ([regex]::Match($m.Value, '\{[^}]+\}').Value).ToUpper()
+              if ($gpo[$g]) { $gpo[$g].gdzie.Add($kr + $(if ($m.Groups[1].Value -match '[13]') { ' (wylaczone)' } else { '' })) } } }
+          $traf = New-Object Collections.Generic.List[object]
+          $unc = @{}
+          function Skanuj([string]$root, [string]$typ) {
+            foreach ($f in (Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object { $_.Extension -notmatch '^\.(adm|admx|adml|exe|dll|msi|cab|jpg|png|bmp|ico)$' -and $_.Length -lt 5MB })) {
+              $b = [IO.File]::ReadAllBytes($f.FullName)
+              $t = if ($f.Extension -eq '.pol' -or ($b.Length -gt 1 -and $b[0] -eq 0xFF -and $b[1] -eq 0xFE)) { [Text.Encoding]::Unicode.GetString($b) } else { [Text.Encoding]::UTF8.GetString($b) }
+              $t = $t -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ' '
+              $rel = $f.FullName.Substring($root.Length).TrimStart('\')
+              $g = ([regex]::Match($rel, '^\{[0-9A-Fa-f-]{36}\}')).Value.ToUpper()
+              $kto = if ($g -and $gpo[$g]) { $gpo[$g].nazwa } elseif ($g) { "$g (brak w AD)" } else { $typ }
+              foreach ($m in [regex]::Matches($t, $uncRe)) { $k = $m.Value.ToUpper(); if (-not $unc[$k]) { $unc[$k] = New-Object Collections.Generic.HashSet[string] }; [void]$unc[$k].Add($kto) }
+              foreach ($m in [regex]::Matches($t, $ipRe)) {
+                $a = [math]::Max(0, $m.Index - 90); $frag = ($t.Substring($a, [math]::Min(200, $t.Length - $a)) -replace '\s+', ' ').Trim()
+                $traf.Add([pscustomobject]@{ ip = $m.Value; gpo = $kto; gdzie = $(if ($g -and $gpo[$g]) { ($gpo[$g].gdzie | Select-Object -Unique) -join ', ' } else { '' }); plik = $rel; fragment = $frag }) } } }
+          Skanuj "\\$Domain\SYSVOL\$Domain\Policies" 'Policies'
+          Skanuj "\\$Domain\NETLOGON" 'NETLOGON'
+          # drukarki w AD
+          $druk = @(foreach ($r in ([adsisearcher]'(objectClass=printQueue)').FindAll()) {
+            "$($r.Properties.uncname[0]) port=$($r.Properties.portname -join ',') lokalizacja=$($r.Properties.location[0])" })
+          $wdr = @(foreach ($r in ([adsisearcher]'(objectClass=msPrint-ConnectionPolicy)').FindAll()) {
+            $dn = "$($r.Properties.distinguishedname[0])"; $g = ([regex]::Match($dn, '\{[0-9A-Fa-f-]{36}\}')).Value.ToUpper()
+            "$($r.Properties.'printername'[0]) serwer=$($r.Properties.'servername'[0]) GPO=$(if ($gpo[$g]) { $gpo[$g].nazwa } else { $g })" })
+          $Ansible.Result = @{
+            trafienia = @($traf | Sort-Object ip, gpo, plik -Unique | Select-Object -First 400)
+            unc = @($unc.Keys | Sort-Object | ForEach-Object { "$_  <- " + (($unc[$_] | Sort-Object) -join '; ') })
+            drukarki_ad = $druk; drukarki_gpo = $wdr; gpo_razem = $gpo.Count }
+      become: true
+      register: _gpo
+
+    - name: Adresy IP (wg adresu)
+      ansible.builtin.debug:
+        msg: "{{ _txt.split('\n') }}"
+      vars:
+        _txt: |-
+          GPO w domenie: {{ _gpo.result.gpo_razem }}; trafien IP: {{ _gpo.result.trafienia | length }}
+          {% for t in _gpo.result.trafienia %}
+          {{ t.ip }}  [{{ t.gpo }}]{{ (' -> ' ~ t.gdzie) if t.gdzie else '' }}  {{ t.plik }}
+              {{ t.fragment }}
+          {% endfor %}
+
+    - name: Sciezki \\serwer i drukarki
+      ansible.builtin.debug:
+        msg: "{{ (['--- UNC:'] + _gpo.result.unc + ['--- drukarki opublikowane w AD:'] + _gpo.result.drukarki_ad + ['--- drukarki wdrazane przez GPO:'] + _gpo.result.drukarki_gpo) }}"
