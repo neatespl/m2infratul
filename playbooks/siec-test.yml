@@ -57,6 +57,12 @@
             $w.Add("port $t " + $(if ($ok) { 'OK' } else { 'BRAK' })) }
           $w.Add("czas: " + ((w32tm /query /source 2>&1) -join ' ').Trim())
           if ($Gpupdate) { $w.Add("gpupdate: " + (((gpupdate /target:computer /wait:120 2>&1) | Where-Object { $_ -match '\S' }) -join ' | ')) }
+          # WiFi: karta, profile (zapas z GPO "Windows - WiFi - KLINIKA (zapas)"), wynik zadania
+          $wl = @(Get-NetAdapter -Physical | Where-Object { $_.NdisPhysicalMedium -eq 9 -or $_.PhysicalMediaType -match '802\.11' })
+          $w.Add("WiFi karta: " + $(if ($wl) { ($wl | ForEach-Object { "$($_.Name) ($($_.Status))" }) -join ', ' } else { 'brak' }))
+          if ($wl) { $w.Add("WiFi profile: " + (((netsh wlan show profiles) -match ':\s*\S' -replace '^.*:\s*', '') -join ', ')) }
+          $zt = Get-ScheduledTask -TaskName 'WiFi KLINIKA - profil zapasowy' -ErrorAction SilentlyContinue
+          if ($zt) { $zi = $zt | Get-ScheduledTaskInfo; $w.Add("zadanie WiFi KLINIKA: ostatnio $($zi.LastRunTime) wynik $($zi.LastTaskResult), nastepne $($zi.NextRunTime)") }
           $Ansible.Result = @($w)
       register: _t
 
