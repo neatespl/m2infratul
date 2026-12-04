@@ -1,0 +1,65 @@
+# Test sieci z komputera (Semaphore: "Komputery: test sieci"). Np. po przeniesieniu do innego VLAN-u.
+# NIC NIE ZMIENIA (poza "gpupdate /target:computer" bez /force, jesli zaznaczone).
+# Ankieta: komputery (wymagane, nazwy po przecinku), adres (opcjonalnie: IP, gdy DNS jeszcze stary - tylko dla 1 komputera).
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+    - name: Adres podany recznie
+      ansible.builtin.add_host:
+        name: "{{ komputery | lower | replace(' ', '') }}"
+        ansible_host: "{{ adres }}"
+      when: adres | default('', true) | length > 0
+      changed_when: false
+
+- name: Test sieci
+  hosts: "{{ komputery | lower | replace(' ', '') }}"
+  gather_facts: false
+  vars:
+    cele:
+      - "10.1.1.14:3050"            # KlinikaXP Firebird M2RAPP01
+      - "10.2.1.2:3050"             # KlinikaXP Firebird M2SRVAPP20
+      - "m2rapp01.{{ ad_domain }}:445"
+      - "qradiowa.{{ ad_domain }}:445"
+      - "qwoloska.{{ ad_domain }}:445"
+      - "m2rad01.{{ ad_domain }}:389"
+      - "m2rad01.{{ ad_domain }}:88"
+      - "m2wad01.{{ ad_domain }}:389"
+      - "10.1.1.200:9100"           # drukarka HP M125nw
+      - "1.1.1.1:443"               # internet
+  tasks:
+    - name: Test
+      ansible.windows.win_powershell:
+        parameters:
+          Domain: "{{ ad_domain }}"
+          Cele: "{{ cele }}"
+          Gpupdate: "{{ gpupdate | default(false) | bool }}"
+        script: |
+          param([string]$Domain, [string[]]$Cele, [bool]$Gpupdate)
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $c = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+          $dh = (Get-NetIPInterface -InterfaceIndex $c.InterfaceIndex -AddressFamily IPv4).Dhcp
+          $w.Add("IP: $($c.IPv4Address.IPAddress)/$($c.IPv4Address.PrefixLength) brama $($c.IPv4DefaultGateway.NextHop) DNS $($c.DNSServer.ServerAddresses -join ',') DHCP=$dh ($($c.InterfaceAlias))")
+          $w.Add("brama ping: " + $(if (Test-Connection $c.IPv4DefaultGateway.NextHop -Count 2 -Quiet) { 'OK' } else { 'BRAK' }))
+          $w.Add("lokacja AD: " + ((nltest /dsgetsite 2>&1 | Select-Object -First 1) -join ''))
+          $w.Add("DC: " + (((nltest /dsgetdc:$Domain 2>&1) -match '(DC|Address|Site Name):') -replace '\s+', ' ' -join ';'))
+          foreach ($n in @("qradiowa.$Domain", "m2rapp01.$Domain", "$($env:COMPUTERNAME).$Domain")) {
+            $w.Add("DNS $n = " + ((Resolve-DnsName $n -Type A -DnsOnly | Where-Object IPAddress).IPAddress -join ',')) }
+          foreach ($t in $Cele) {
+            $h, $p = $t -split ':'
+            $k = New-Object Net.Sockets.TcpClient
+            $ok = $false; try { $ok = $k.ConnectAsync($h, [int]$p).Wait(3000) -and $k.Connected } catch {}
+            $k.Close()
+            $w.Add("port $t " + $(if ($ok) { 'OK' } else { 'BRAK' })) }
+          $w.Add("czas: " + ((w32tm /query /source 2>&1) -join ' ').Trim())
+          if ($Gpupdate) { $w.Add("gpupdate: " + (((gpupdate /target:computer /wait:120 2>&1) | Where-Object { $_ -match '\S' }) -join ' | ')) }
+          $Ansible.Result = @($w)
+      register: _t
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _t.result }}"

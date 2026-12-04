@@ -206,6 +206,20 @@
       ]
     },
     {
+      "name": "Komputery: test sieci",
+      "playbook": "playbooks/siec-test.yml",
+      "description": "Z komputera: IP/brama/DNS, lokacja AD i DC, porty (Firebird 3050, SMB QNAP/M2RAPP01, LDAP/Kerberos DC, drukarka, internet), zrodlo czasu. Np. po przeniesieniu do innego VLAN-u. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 4m49nz1", "type": "", "required": true},
+        {"name": "adres", "title": "Adres IP (opcjonalnie, tylko dla 1 komputera)", "description": "gdy DNS ma jeszcze stary adres", "type": ""},
+        {"name": "gpupdate", "title": "Wykonaj gpupdate /target:computer (bez /force)", "description": "", "type": "boolean"}
+      ]
+    },
+    {
       "name": "Komputery Windows: lista z AD",
       "playbook": "playbooks/komputery.yml",
       "description": "OU RADIOWA i WOLOSKA: nazwa, lokalizacja, IP, czy WinRM odpowiada, ostatnie logowanie. Nic nie zmienia.",
