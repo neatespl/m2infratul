@@ -36,6 +36,11 @@
             $port = if ($porty[$_.PortName]) { $porty[$_.PortName] } else { $_.PortName }
             $jj = @(Get-PrintJob -PrinterName $_.Name)
             "$($_.Name) [$t] port=$($_.PortName) ($port) stan=$($_.PrinterStatus)" + $(if ($jj) { " ZADANIA=$($jj.Count): " + (($jj | Select-Object -First 3 | ForEach-Object { "$($_.SubmittedTime.ToString('HH:mm')) $($_.UserName) $($_.JobStatus)" }) -join '; ') } else { '' }) + $(if ($_.Shared) { " UDOSTEPNIONA jako $($_.ShareName)" } else { '' }) })
+          # urzadzenia WSD: pod jakim adresem Windows je widzi (port WSD nie ma stalego IP)
+          $k += @(Get-PnpDevice -PresentOnly:$false | Where-Object { $_.InstanceId -like 'SWD\DAFWSDProvider*' } | ForEach-Object {
+            $loc = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_LocationInfo').Data
+            $ip = (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_PNPX_IpAddress').Data -join ','
+            "WSD: $($_.FriendlyName) stan=$($_.Status) adres=$loc $ip" })
           # polaczenia z serwerem wydruku: dla calego komputera (GPO Komputer) i w profilach uzytkownikow (HKU zaladowane + NTUSER.DAT)
           $k += @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Connections' | ForEach-Object { "$($_.PSChildName -replace ',', '\') [polaczenie komputera]" })
           foreach ($u in Get-ChildItem 'Registry::HKEY_USERS' | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' }) {
