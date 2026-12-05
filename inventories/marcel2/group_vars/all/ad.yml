@@ -14,7 +14,7 @@ ad_komputery_base: "OU=!COMPUTERS,DC=MARCEL2,DC=VET"
 kxp_appdir: 'C:\BRI\KlinikaXP'
 kxp_instalatory:
   R: '\\QRADIOWA\Public\KlinikaXP'
-  W: '\\QRADIOWA\Public\KlinikaXP'   # TODO: QNAP Woloska (net use X: na komputerze z Woloskiej); do tego czasu przez WAN z Radiowej
+  W: '\\QWOLOSKA\Public\KlinikaXP'   # QNAP Woloska - folder synchronizowany z Radiowa (ta sama sciezka); zapas: R przez VPN
 kxp_serwer_lokalizacji:
   R: m2rapp01
   W: m2srvapp20

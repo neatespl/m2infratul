@@ -27,13 +27,14 @@
     parameters:
       AppDir: "{{ kxp_appdir }}"
       Instalator: "{{ kxp_instalatory[kxp_lok] }}\\{{ kxp_plik }}"
+      InstalatorZapas: "{{ kxp_instalatory['R'] }}\\{{ kxp_plik }}"
       Cel: "{{ kxp_cel }}"
       Zabij: "{{ kxp_zabij | bool }}"
       Pomin: "{{ kxp_pomin | default('') | trim }}"
       Okno: "{{ kxp_okno_od }}"
     script: |
       [CmdletBinding()]
-      param([string]$AppDir, [string]$Instalator, [string]$Cel, [object]$Zabij, [string]$Pomin, [string]$Okno, [int]$TimeoutMin = 15)
+      param([string]$AppDir, [string]$Instalator, [string]$InstalatorZapas, [string]$Cel, [object]$Zabij, [string]$Pomin, [string]$Okno, [int]$TimeoutMin = 15)
       $ErrorActionPreference = 'Stop'
       $Ansible.Changed = $false
       $Zabij = "$Zabij" -match '^(true|1|yes)$'
@@ -68,7 +69,10 @@
           Set-Acl -LiteralPath $AppDir -AclObject $acl
         }
 
-        if (-not (Test-Path -LiteralPath $Instalator)) { $r.opis += "brak dostepu do $Instalator"; return }
+        if (-not (Test-Path -LiteralPath $Instalator)) {
+          # zapas: QNAP Radiowej (np. synchronizacja na QNAP lokalizacji jeszcze nie skonczona / brak dostepu)
+          if ($InstalatorZapas -and (Test-Path -LiteralPath $InstalatorZapas)) { $r.opis += "brak $Instalator - instalator z $InstalatorZapas; "; $Instalator = $InstalatorZapas }
+          else { $r.opis += "brak dostepu do $Instalator"; return } }
         $logDir = 'C:\ProgramData\KlinikaXP-update'
         New-Item -ItemType Directory -Force $logDir | Out-Null
         # 1. proba: domyslnie (instalator sam nadaje ACL); gdy jego krok ACL zawiedzie (kod 7, "nadac uprawnien")
