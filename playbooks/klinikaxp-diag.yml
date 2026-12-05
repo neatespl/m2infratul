@@ -21,7 +21,7 @@
         script: |
           param([string]$AppDir, [string]$Inst, [string]$InstR, [string]$Domain)
           $h = ([uri]$Inst).Host
-          $InstFqdn = if ($h -and $h -notmatch '\.') { $Inst.Replace($h, "$h.$Domain") } else { $Inst }
+          $InstFqdn = if ($h -and $h -notmatch '\.') { $Inst -ireplace [regex]::Escape($h), "$h.$Domain" } else { $Inst }
           $ErrorActionPreference = 'SilentlyContinue'
           $Ansible.Changed = $false
           $w = New-Object Collections.Generic.List[string]
