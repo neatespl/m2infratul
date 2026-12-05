@@ -38,6 +38,17 @@
               @{ LogName = 'Security'; Id = 4625; StartTime = $od })) {
             Get-WinEvent -FilterHashtable $q -MaxEvents 6 | ForEach-Object {
               $w.Add("$($_.TimeCreated.ToString('MM-dd HH:mm')) $($_.LogName.Split('/')[0].Split('-')[-1]) $($_.Id): " + (($_.Message -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' ' -replace '\s+', ' ').Substring(0, [math]::Min(260, (($_.Message -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' ' -replace '\s+', ' ').Length))) } }
+          $w.Add('--- zmiany regul zapory dla Pulpitu zdalnego (7 dni):')
+          Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Windows Firewall With Advanced Security/Firewall'; Id = 2005, 2006, 2052, 2097, 2099; StartTime = (Get-Date).AddDays(-7) } |
+            Where-Object { $_.Message -match 'Pulpit zdalny|Remote Desktop' } | Select-Object -First 8 | ForEach-Object {
+              $m = ($_.Message -split "`n" | Where-Object { $_ -match 'Nazwa reguły|Rule Name|Włączone|Enabled|Zmodyfikowan|Modifying|Aplikacja|Application' }) -join ' '
+              $w.Add("$($_.TimeCreated.ToString('MM-dd HH:mm')) $($_.Id): " + ($m -replace '\s+', ' ')) }
+          $w.Add('--- logowania/zmiany usugi RDP (Operational RCM, 7 dni):')
+          Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational'; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 400 |
+            Where-Object { $_.Id -notin 1149 } | Group-Object Id | ForEach-Object { "$($_.Name) x$($_.Count) ostatnio $($_.Group[0].TimeCreated.ToString('MM-dd HH:mm')): " + (($_.Group[0].Message -split "`n")[0]).Trim() } | ForEach-Object { $w.Add($_) }
+          $ost = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational'; Id = 1149 } -MaxEvents 1
+          $w.Add("ostatnie udane uwierzytelnienie RDP (1149): $($ost.TimeCreated)")
+          $w.Add("ostatni restart: $((Get-CimInstance Win32_OperatingSystem).LastBootUpTime)")
           $Ansible.Result = @($w)
       become: true
       register: _r
