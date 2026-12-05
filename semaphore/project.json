@@ -206,6 +206,20 @@
       ]
     },
     {
+      "name": "Drukarki: HP-M125nw na 10.1.2.200",
+      "playbook": "playbooks/drukarka-hp-1012.yml",
+      "description": "Po przeniesieniu drukarki do VLAN 1012: kolejka HP-M125nw na M2RAPP01 na port TCP/IP (bez restartu), usuniecie bezposrednich kolejek WSD M125 i polaczen HP01 na komputerach, gpupdate uzytkownika i domyslna drukarka w sesjach.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "adres", "title": "Adres drukarki", "description": "puste = 10.1.2.200", "type": ""},
+        {"name": "test_wydruk", "title": "Strona testowa z M2RAPP01", "description": "", "type": "boolean"},
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "puste = 91p79r2,bvdsw02,g5l3wv2,9tyk022", "type": ""}
+      ]
+    },
+    {
       "name": "Komputery: wylaczenie",
       "playbook": "playbooks/komputery-wylacz.yml",
       "description": "Wylacza wskazane komputery za 60 s (np. po nocnej aktualizacji). NIGDY serwery: pomija kxp_serwery, nazwy m2* i Windows Server.",
