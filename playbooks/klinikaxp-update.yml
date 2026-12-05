@@ -96,6 +96,7 @@
     kxp_cel: "{{ hostvars['localhost'].kxp_cel }}"
     kxp_plik: "{{ hostvars['localhost'].kxp_plik }}"
     kxp_zabij: "{{ hostvars['localhost'].kxp_okno | bool }}"
+    kxp_reinstaluj: "{{ reinstaluj | default(false) | bool }}"   # tylko komputery (nigdy serwery)
     _srv: "{{ kxp_serwer_lokalizacji[kxp_lok] }}"
     _srv_ver: "{{ hostvars[_srv].kxp_status.po | default('', true) }}"
     kxp_pomin: >-
@@ -109,6 +110,19 @@
       when: hostvars['localhost'].kxp_cel is not defined
 
     - ansible.builtin.import_tasks: ../tasks/klinikaxp-install.yml
+
+    - name: Restart po instalacji (tylko stacje robocze, nigdy serwery)
+      ansible.windows.win_powershell:
+        script: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          if ($os.ProductType -ne 1) { $Ansible.Changed = $false; $Ansible.Result = "pominiety: $($os.Caption)"; return }
+          shutdown.exe /r /t 60 /d p:0:0 /c "Restart po aktualizacji KlinikaXP (administrator)" | Out-Null
+          $Ansible.Result = 'restart za 60 s'
+      when:
+        - restart_po | default(false) | bool
+        - kxp_status.stan | default('') in ['ZAINSTALOWANO', 'AKTUALNA']
+        - inventory_hostname not in (groups['kxp_serwery'] | default([]))
+        - inventory_hostname is not match('m2')
 
 - name: Raport
   hosts: localhost

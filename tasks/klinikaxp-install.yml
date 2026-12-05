@@ -32,12 +32,14 @@
       Zabij: "{{ kxp_zabij | bool }}"
       Pomin: "{{ kxp_pomin | default('') | trim }}"
       Okno: "{{ kxp_okno_od }}"
+      Reinstaluj: "{{ kxp_reinstaluj | default(false) | bool }}"
     script: |
       [CmdletBinding()]
-      param([string]$AppDir, [string]$Instalator, [string]$InstalatorZapas, [string]$Cel, [object]$Zabij, [string]$Pomin, [string]$Okno, [int]$TimeoutMin = 15)
+      param([string]$AppDir, [string]$Instalator, [string]$InstalatorZapas, [string]$Cel, [object]$Zabij, [string]$Pomin, [string]$Okno, [object]$Reinstaluj, [int]$TimeoutMin = 15)
       $ErrorActionPreference = 'Stop'
       $Ansible.Changed = $false
       $Zabij = "$Zabij" -match '^(true|1|yes)$'
+      $Reinstaluj = "$Reinstaluj" -match '^(true|1|yes)$'
       function V([string]$s) { if ($s -match '\d+(\.\d+){1,3}') { [version]$matches[0] } }
       $r = @{ stan = 'NIE ZAINSTALOWANO'; przed = ''; po = ''; opis = '' }
       try {
@@ -46,7 +48,8 @@
         $cur = V (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
         $cv = [version]$Cel   # osobna nazwa: zmienna "cel" bylaby tym samym co parametr [string]$Cel (PowerShell nie rozroznia wielkosci liter)
         $r.przed = "$cur"; $r.po = "$cur"
-        if ($cur -ge $cv) { $r.stan = 'AKTUALNA'; return }
+        if ($cur -ge $cv -and -not $Reinstaluj) { $r.stan = 'AKTUALNA'; return }
+        if ($Reinstaluj) { $r.opis += "reinstalacja (wymuszona); " }
         if ($Pomin) { $r.opis = $Pomin; return }
         if ($cv.Major -ne $cur.Major -or ($cv.Minor - $cur.Minor) -gt 1) {
           $r.opis = "wersja $cur za stara na aktualizacje skrocona do $cv - zainstaluj recznie pelna"; return }
@@ -104,6 +107,7 @@
           $r.opis += "instalator zakonczyl sie kodem $($p.ExitCode) $inno (log $ilog)"; return }
         if ($new -lt $cv) { $r.opis += "po instalacji wersja $new < $cv (log $ilog)"; return }
         $r.stan = 'ZAINSTALOWANO'
+        Remove-Item -LiteralPath $lok -Force -ErrorAction SilentlyContinue   # kopia lokalna instalatora juz niepotrzebna
         $Ansible.Changed = $true
       }
       catch { $r.opis += "wyjatek: $($_.Exception.Message)" }

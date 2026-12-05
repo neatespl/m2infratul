@@ -265,6 +265,8 @@
         {"name": "wymus", "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)", "description": "", "type": "boolean"},
         {"name": "tylko_serwery", "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)", "description": "np. zeby najpierw podniesc baze", "type": "boolean"},
         {"name": "serwery", "title": "Tylko te serwery (np. m2rapp01)", "description": "puste = oba", "type": ""},
+        {"name": "reinstaluj", "title": "Komputery: zainstaluj ponownie, nawet gdy wersja aktualna", "description": "np. po przerwanej instalacji; serwerow nie dotyczy", "type": "boolean"},
+        {"name": "restart_po", "title": "Komputery: restart po instalacji", "description": "tylko stacje robocze, nigdy serwery", "type": "boolean"},
         {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = wszystkie z OU RADIOWA i WOLOSKA", "type": ""}
       ]
     }
