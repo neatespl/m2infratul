@@ -32,12 +32,15 @@
             $w.Add("--- folder instalatorow $d : " + $(if (Test-Path -LiteralPath $d) { ((Get-ChildItem -LiteralPath $d -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Name) $($_.Length) B $($_.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))" }) -join '; ') } else { "BRAK DOSTEPU: $($Error[0].Exception.Message)" })) }
           # dostep do QNAP lokalizacji krok po kroku (kto, nazwa, port 445, udzialy, folder) - z pelnym bledem
           $w.Add("--- konto zadania: $(whoami)")
-          foreach ($d in @($Inst, $InstFqdn) | Select-Object -Unique) {
+          foreach ($d in @($Inst, $InstFqdn, $InstR) | Select-Object -Unique) {
             $hh = ([uri]$d).Host; $ud = '\\' + $hh + '\' + ($d.TrimStart('\').Split('\')[1])
             $ip = try { ([Net.Dns]::GetHostAddresses($hh) | ForEach-Object IPAddressToString) -join ',' } catch { "DNS: $($_.Exception.Message)" }
             $t = New-Object Net.Sockets.TcpClient; $ok = $t.ConnectAsync($hh, 445).Wait(3000); $t.Close()
             $w.Add("$hh -> $ip ; 445: $ok")
-            $w.Add("udzialy: " + ((net view "\\$hh" /all 2>&1 | Where-Object { $_ -match '\S' } | Select-Object -First 12) -join ' | '))
+            $w.Add("udzialy: " + ((cmd /c "net view \\$hh /all 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 12) -join ' | ')
+            $w.Add("net use IPC$: " + ((cmd /c "net use \\$hh\IPC$ 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' | ')
+            $w.Add("kerberos cifs/${hh}: " + ((cmd /c "klist get cifs/$hh 2>&1") | Where-Object { $_ -match 'error|blad|Server:|0x|Ticket' } | Select-Object -First 3) -join ' | ')
+            cmd /c "net use \\$hh\IPC$ /delete /y 2>&1" | Out-Null
             foreach ($x in $ud, $d) { try { $null = Get-ChildItem -LiteralPath $x -ErrorAction Stop | Select-Object -First 1; $w.Add("$x : OK") } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
           $w.Add('--- procesy z modulami z C:\BRI:')
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
