@@ -1,0 +1,38 @@
+# KlinikaXP - diagnostyka instalatora (Semaphore: "KlinikaXP: diagnostyka"). NIC NIE ZMIENIA.
+# Ankieta: komputery (wymagane). Pokazuje: uprawnienia katalogu programu, procesy trzymajace pliki z C:\BRI,
+# z ostatnich logow Inno (C:\ProgramData\KlinikaXP-update) linie o uprawnieniach/ACL/Defender/parametrach.
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Diagnostyka
+  hosts: "{{ komputery | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Uprawnienia, procesy, logi
+      ansible.windows.win_powershell:
+        parameters:
+          AppDir: "{{ kxp_appdir }}"
+        script: |
+          param([string]$AppDir)
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $w.Add('--- icacls ' + $AppDir)
+          (icacls $AppDir) | Where-Object { $_ -match '\S' } | ForEach-Object { $w.Add($_.Trim()) }
+          $w.Add('--- wlasciciel: ' + (Get-Acl $AppDir).Owner + '; dziedziczenie wylaczone: ' + (Get-Acl $AppDir).AreAccessRulesProtected)
+          $w.Add('--- procesy z modulami z C:\BRI:')
+          Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
+          foreach ($l in (Get-ChildItem 'C:\ProgramData\KlinikaXP-update' -Filter 'inno-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
+            $w.Add("--- $($l.Name)")
+            Select-String -LiteralPath $l.FullName -Pattern 'uprawn|ACL|icacls|Defender|Exec|parametr|param|Command line|CreateProcess|Wynik|kod|Running|Exit' |
+              Select-Object -First 40 | ForEach-Object { $w.Add(($_.Line -replace '^\d{4}-\d\d-\d\d \S+\s+', '').Trim()) } }
+          $Ansible.Result = @($w)
+      become: true
+      register: _d
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _d.result }}"

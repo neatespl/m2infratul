@@ -206,6 +206,18 @@
       ]
     },
     {
+      "name": "KlinikaXP: diagnostyka",
+      "playbook": "playbooks/klinikaxp-diag.yml",
+      "description": "Uprawnienia katalogu KlinikaXP, procesy trzymajace pliki z C:\\BRI, fragmenty logow instalatora Inno. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2", "type": "", "required": true}
+      ]
+    },
+    {
       "name": "Komputery: test sieci",
       "playbook": "playbooks/siec-test.yml",
       "description": "Z komputera: IP/brama/DNS, lokacja AD i DC, porty (Firebird 3050, SMB QNAP/M2RAPP01, LDAP/Kerberos DC, drukarka, internet), zrodlo czasu. Np. po przeniesieniu do innego VLAN-u. Nic nie zmienia.",
