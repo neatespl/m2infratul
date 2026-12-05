@@ -220,6 +220,20 @@
       ]
     },
     {
+      "name": "Drukarki: log wydrukow",
+      "playbook": "playbooks/drukarki-log.yml",
+      "description": "Zestawienie wydrukow przez serwer wydruku (kto, komputer, drukarka, strony, dokument). Opcja: wlaczenie dziennika PrintService (ok. miesiac lokalnie; kopia w Wazuh).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "dni", "title": "Ile dni wstecz", "description": "domyslnie 7", "type": "int"},
+        {"name": "wlacz", "title": "Wlacz/napraw dziennik wydrukow", "description": "", "type": "boolean"},
+        {"name": "target", "title": "Serwer wydruku", "description": "domyslnie m2rapp01", "type": ""}
+      ]
+    },
+    {
       "name": "Drukarki: ponow zadania z bledem",
       "playbook": "playbooks/drukarka-ponow.yml",
       "description": "Ponawia zadania wydruku ze stanem Error na wskazanych komputerach. Nic nie usuwa.",

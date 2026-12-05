@@ -75,7 +75,12 @@
           $nowa = '\\M2RAPP01\HP-M125nw'
           # domyslne drukarki zalogowanych (przed usunieciem)
           $usuwane = @(Get-Printer | Where-Object { $_.Type -eq 'Local' -and $_.Name -match 'M125' -and $_.PortName -match '^(WSD|IPP)' })
-          foreach ($p in $usuwane) { Remove-Printer -Name $p.Name; $w.Add("usunieta kolejka $($p.Name) ($($p.PortName))"); $Ansible.Changed = $true }
+          # najpierw urzadzenie WSD (inaczej Windows od razu odtwarza kolejke), potem kolejka
+          foreach ($dv in @(Get-PnpDevice | Where-Object { $_.InstanceId -like 'SWD\DAFWSDProvider*' -and $_.FriendlyName -match 'M125' })) {
+            pnputil /remove-device "$($dv.InstanceId)" | Out-Null; $w.Add("usuniete urzadzenie WSD $($dv.FriendlyName)"); $Ansible.Changed = $true }
+          foreach ($p in $usuwane) { Remove-Printer -Name $p.Name -ErrorAction SilentlyContinue; $w.Add("usunieta kolejka $($p.Name) ($($p.PortName))"); $Ansible.Changed = $true }
+          Start-Sleep 10
+          foreach ($p in @(Get-Printer | Where-Object { $_.Type -eq 'Local' -and $_.Name -match 'M125' -and $_.PortName -match '^(WSD|IPP)' })) { $w.Add("UWAGA: kolejka $($p.Name) wrocila") }
           # skrypt w sesjach uzytkownikow: polaczenie z GPO, usuniecie HP01, domyslna jesli zniknela
           $d = 'C:\ProgramData\M2-drukarki'; New-Item -ItemType Directory -Force $d | Out-Null
           $nazwy = ($usuwane | ForEach-Object { $_.Name }) -join '|'

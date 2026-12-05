@@ -1,0 +1,48 @@
+# Log wydrukow na serwerze wydruku (Semaphore: "Drukarki: log wydrukow").
+# Ankieta: wlacz (bool) - wlacza dziennik Microsoft-Windows-PrintService/Operational (ok. miesiac, nadpisywanie)
+#          i nazwy dokumentow w zdarzeniach (ShowJobTitleInEventLogs); bez restartu bufora.
+#          dni (domyslnie 7) - zestawienie wydrukow (zdarzenie 307): kiedy, kto, z jakiego komputera, drukarka, strony, dokument.
+#          target (domyslnie m2rapp01).
+- name: Log wydrukow
+  hosts: "{{ target | default('m2rapp01', true) | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Wlaczenie dziennika
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $log = 'Microsoft-Windows-PrintService/Operational'
+          $l = Get-WinEvent -ListLog $log
+          if (-not $l.IsEnabled -or $l.MaximumSizeInBytes -lt 32MB -or $l.LogMode -ne 'Circular') {
+            wevtutil sl $log /e:true /ms:33554432 /rt:false | Out-Null; $Ansible.Changed = $true }
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Printers'
+          if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+          if ((Get-ItemProperty $k -ErrorAction SilentlyContinue).ShowJobTitleInEventLogs -ne 1) {
+            Set-ItemProperty $k -Name ShowJobTitleInEventLogs -Value 1 -Type DWord; $Ansible.Changed = $true }
+          $l = Get-WinEvent -ListLog $log
+          $Ansible.Result = "dziennik: wlaczony=$($l.IsEnabled) rozmiar=$([int]($l.MaximumSizeInBytes/1MB)) MB tryb=$($l.LogMode); nazwy dokumentow: wlaczone"
+      become: true
+      register: _w
+      when: wlacz | default(false) | bool
+
+    - name: Zestawienie
+      ansible.windows.win_powershell:
+        parameters:
+          Dni: "{{ dni | default(7, true) | int }}"
+        script: |
+          param([int]$Dni)
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-PrintService/Operational'; Id = 307; StartTime = (Get-Date).AddDays(-$Dni) })
+          foreach ($e in $ev | Sort-Object TimeCreated) {
+            $x = [xml]$e.ToXml(); $p = $x.Event.UserData.DocumentPrinted
+            $w.Add(('{0:yyyy-MM-dd HH:mm}  {1,-14} {2,-16} {3,-12} str.{4,-3} {5}' -f $e.TimeCreated, $p.Param3, ($p.Param4 -replace '^\\\\', ''), $p.Param5, $p.Param8, $p.Param2)) }
+          $w.Insert(0, "wydrukow w ostatnich $Dni dniach: $($ev.Count); stron: $(($ev | ForEach-Object { [int]([xml]$_.ToXml()).Event.UserData.DocumentPrinted.Param8 } | Measure-Object -Sum).Sum)")
+          $Ansible.Result = @($w | Select-Object -Last 300)
+      become: true
+      register: _z
+
+    - ansible.builtin.debug:
+        msg: "{{ ([_w.result] if (_w.result is defined) else []) + _z.result }}"
