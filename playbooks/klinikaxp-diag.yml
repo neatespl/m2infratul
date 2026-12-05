@@ -38,7 +38,7 @@
             $t = New-Object Net.Sockets.TcpClient; $ok = $t.ConnectAsync($hh, 445).Wait(3000); $t.Close()
             $w.Add("$hh -> $ip ; 445: $ok")
             $w.Add("udzialy: " + ((cmd /c "net view \\$hh /all 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 12) -join ' | ')
-            $w.Add("net use IPC$: " + ((cmd /c "net use \\$hh\IPC$ 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' | ')
+            $w.Add("net use IPC`$: " + ((cmd /c "net use \\$hh\IPC$ 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' | ')
             $w.Add("kerberos cifs/${hh}: " + ((cmd /c "klist get cifs/$hh 2>&1") | Where-Object { $_ -match 'error|blad|Server:|0x|Ticket' } | Select-Object -First 3) -join ' | ')
             cmd /c "net use \\$hh\IPC$ /delete /y 2>&1" | Out-Null
             foreach ($x in $ud, $d) { try { $null = Get-ChildItem -LiteralPath $x -ErrorAction Stop | Select-Object -First 1; $w.Add("$x : OK") } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
