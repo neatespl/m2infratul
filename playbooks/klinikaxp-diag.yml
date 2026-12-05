@@ -41,7 +41,7 @@
             $w.Add("net use IPC`$: " + ((cmd /c "net use \\$hh\IPC$ 2>&1") | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' | ')
             $w.Add("kerberos cifs/${hh}: " + ((cmd /c "klist get cifs/$hh 2>&1") | Where-Object { $_ -match 'error|blad|Server:|0x|Ticket' } | Select-Object -First 3) -join ' | ')
             cmd /c "net use \\$hh\IPC$ /delete /y 2>&1" | Out-Null
-            foreach ($x in $ud, $d) { try { $null = Get-ChildItem -LiteralPath $x -ErrorAction Stop | Select-Object -First 1; $w.Add("$x : OK; ACL: " + (((Get-Acl -LiteralPath $x).Access | ForEach-Object { "$($_.IdentityReference)=$($_.FileSystemRights)" }) -join "; ")) } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
+            foreach ($x in $ud, $d) { try { $zaw = @(Get-ChildItem -LiteralPath $x -Force -ErrorAction Stop | Select-Object -First 25 | ForEach-Object { $_.Name }); $w.Add("$x zawartosc: " + ($zaw -join ', ')); $w.Add("$x : OK; ACL: " + (((Get-Acl -LiteralPath $x).Access | ForEach-Object { "$($_.IdentityReference)=$($_.FileSystemRights)" }) -join "; ")) } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
             $w.Add("grupy konta: " + ((whoami /groups /fo csv | ConvertFrom-Csv | Where-Object { $_.Type -match "Grupa|Group" -and $_."Group Name" -match "MARCEL2VET" } | ForEach-Object { $_."Group Name" }) -join ", "))
           $w.Add('--- procesy z modulami z C:\BRI:')
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
