@@ -30,6 +30,15 @@
           $w.Add('--- wlasciciel: ' + (Get-Acl $AppDir).Owner + '; dziedziczenie wylaczone: ' + (Get-Acl $AppDir).AreAccessRulesProtected)
           foreach ($d in @($Inst, $InstR, $InstFqdn) | Select-Object -Unique) {
             $w.Add("--- folder instalatorow $d : " + $(if (Test-Path -LiteralPath $d) { ((Get-ChildItem -LiteralPath $d -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Name) $($_.Length) B $($_.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))" }) -join '; ') } else { "BRAK DOSTEPU: $($Error[0].Exception.Message)" })) }
+          # dostep do QNAP lokalizacji krok po kroku (kto, nazwa, port 445, udzialy, folder) - z pelnym bledem
+          $w.Add("--- konto zadania: $(whoami)")
+          foreach ($d in @($Inst, $InstFqdn) | Select-Object -Unique) {
+            $hh = ([uri]$d).Host; $ud = '\\' + $hh + '\' + ($d.TrimStart('\').Split('\')[1])
+            $ip = try { ([Net.Dns]::GetHostAddresses($hh) | ForEach-Object IPAddressToString) -join ',' } catch { "DNS: $($_.Exception.Message)" }
+            $t = New-Object Net.Sockets.TcpClient; $ok = $t.ConnectAsync($hh, 445).Wait(3000); $t.Close()
+            $w.Add("$hh -> $ip ; 445: $ok")
+            $w.Add("udzialy: " + ((net view "\\$hh" /all 2>&1 | Where-Object { $_ -match '\S' } | Select-Object -First 12) -join ' | '))
+            foreach ($x in $ud, $d) { try { $null = Get-ChildItem -LiteralPath $x -ErrorAction Stop | Select-Object -First 1; $w.Add("$x : OK") } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
           $w.Add('--- procesy z modulami z C:\BRI:')
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
           foreach ($l in (Get-ChildItem 'C:\ProgramData\KlinikaXP-update' -Filter 'inno-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
