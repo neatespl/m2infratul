@@ -34,7 +34,8 @@
           $k = @(Get-Printer | Where-Object { $_.Name -notmatch '^(Microsoft|OneNote|Fax|Wyslij do|Send To|Adobe PDF)' } | ForEach-Object {
             $t = if ($_.Type -eq 'Connection') { 'polaczenie' } else { 'lokalna' }
             $port = if ($porty[$_.PortName]) { $porty[$_.PortName] } else { $_.PortName }
-            "$($_.Name) [$t] port=$($_.PortName) ($port)" + $(if ($_.Shared) { " UDOSTEPNIONA jako $($_.ShareName)" } else { '' }) })
+            $jj = @(Get-PrintJob -PrinterName $_.Name)
+            "$($_.Name) [$t] port=$($_.PortName) ($port) stan=$($_.PrinterStatus)" + $(if ($jj) { " ZADANIA=$($jj.Count): " + (($jj | Select-Object -First 3 | ForEach-Object { "$($_.SubmittedTime.ToString('HH:mm')) $($_.UserName) $($_.JobStatus)" }) -join '; ') } else { '' }) + $(if ($_.Shared) { " UDOSTEPNIONA jako $($_.ShareName)" } else { '' }) })
           # polaczenia z serwerem wydruku: dla calego komputera (GPO Komputer) i w profilach uzytkownikow (HKU zaladowane + NTUSER.DAT)
           $k += @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Connections' | ForEach-Object { "$($_.PSChildName -replace ',', '\') [polaczenie komputera]" })
           foreach ($u in Get-ChildItem 'Registry::HKEY_USERS' | Where-Object { $_.PSChildName -match '^S-1-5-21-[\d-]+$' }) {

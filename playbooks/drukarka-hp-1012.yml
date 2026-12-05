@@ -1,0 +1,109 @@
+# Drukarka HP M125nw (M2R) po przeniesieniu do VLAN 1012 (Semaphore: "Drukarki: HP-M125nw na 10.1.2.200").
+# Warunek: drukarka juz odpowiada pod nowym adresem (AP-01 ether4 pvid 1012, rezerwacja DHCP m2r_dhcp_work).
+# 1. M2RAPP01: kolejka HP-M125nw -> port TCP/IP 10.1.2.200 (stary port WSD zostaje - cofniecie = Set-Printer -PortName <stary>),
+#    bez restartu serwera i bufora; opcjonalnie strona testowa.
+# 2. Komputery: usuwa bezposrednie kolejki WSD/IPP drukarki M125 (USB zostaja), polaczenia \\M2SRVAD01\HP01,
+#    w sesjach zalogowanych: gpupdate uzytkownika (polaczenie \\M2RAPP01\HP-M125nw z GPO) i domyslna drukarka,
+#    jesli byla nia usunieta kolejka.
+# Ankieta: adres (domyslnie 10.1.2.200), test_wydruk (bool), komputery (puste = te z kolejkami WSD).
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Serwer wydruku M2RAPP01
+  hosts: m2rapp01
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    dr_adres: "{{ adres | default('10.1.2.200', true) }}"
+  tasks:
+    - name: Port TCP/IP kolejki HP-M125nw
+      ansible.windows.win_powershell:
+        parameters:
+          Adres: "{{ dr_adres }}"
+          Test: "{{ test_wydruk | default(false) | bool }}"
+        script: |
+          param([string]$Adres, [object]$Test)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $t = New-Object Net.Sockets.TcpClient; $ok = $t.ConnectAsync($Adres, 9100).Wait(3000); $t.Close()
+          if (-not $ok) { throw "drukarka $Adres nie odpowiada na porcie 9100 - nic nie zmieniam" }
+          $pn = "IP_$Adres"
+          if (-not (Get-PrinterPort -Name $pn -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $pn -PrinterHostAddress $Adres; $w.Add("dodany port $pn") }
+          $pr = Get-Printer -Name 'HP-M125nw'
+          if ($pr.PortName -ne $pn) { $w.Add("HP-M125nw: port $($pr.PortName) -> $pn (stary zostaje do cofniecia)"); Set-Printer -Name 'HP-M125nw' -PortName $pn; $Ansible.Changed = $true }
+          else { $w.Add("HP-M125nw juz na $pn") }
+          if ("$Test" -match '^(true|1)$') {
+            $null = Get-CimInstance Win32_Printer -Filter "Name='HP-M125nw'" | Invoke-CimMethod -MethodName PrintTestPage
+            Start-Sleep 25
+            $j = @(Get-PrintJob -PrinterName 'HP-M125nw')
+            $w.Add('strona testowa: ' + $(if ($j) { 'w kolejce/blad: ' + (($j | ForEach-Object { "$($_.DocumentName) $($_.JobStatus)" }) -join '; ') } else { 'wyslana (kolejka pusta)' }))
+          }
+          $w.Add("stan drukarki: $((Get-Printer -Name 'HP-M125nw').PrinterStatus)")
+          $Ansible.Result = @($w)
+      become: true
+      register: _srv
+
+    - ansible.builtin.debug:
+        msg: "{{ _srv.result }}"
+
+- name: Komputery - stare kolejki i polaczenie z GPO
+  hosts: "{{ (komputery | default('', true) | lower | replace(' ', '')) or '91p79r2,bvdsw02,g5l3wv2,9tyk022' }}"
+  gather_facts: false
+  tasks:
+    - name: Dostepny?
+      ansible.windows.win_ping:
+      ignore_unreachable: true
+      register: _ping
+
+    - ansible.builtin.debug:
+        msg: "niedostepny - do powtorzenia po wlaczeniu"
+      when: _ping.unreachable | default(false)
+
+    - ansible.builtin.meta: end_host
+      when: _ping.unreachable | default(false)
+
+    - name: Usuniecie kolejek WSD M125, polaczen HP01, gpupdate uzytkownika
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $nowa = '\\M2RAPP01\HP-M125nw'
+          # domyslne drukarki zalogowanych (przed usunieciem)
+          $usuwane = @(Get-Printer | Where-Object { $_.Type -eq 'Local' -and $_.Name -match 'M125' -and $_.PortName -match '^(WSD|IPP)' })
+          foreach ($p in $usuwane) { Remove-Printer -Name $p.Name; $w.Add("usunieta kolejka $($p.Name) ($($p.PortName))"); $Ansible.Changed = $true }
+          # skrypt w sesjach uzytkownikow: polaczenie z GPO, usuniecie HP01, domyslna jesli zniknela
+          $d = 'C:\ProgramData\M2-drukarki'; New-Item -ItemType Directory -Force $d | Out-Null
+          $nazwy = ($usuwane | ForEach-Object { $_.Name }) -join '|'
+          @"
+          `$log = Join-Path '$d' ("`$env:USERNAME.log")
+          gpupdate /target:user /force | Out-Null
+          `$n = New-Object -ComObject WScript.Network
+          try { `$n.RemovePrinterConnection('\\M2SRVAD01\HP01', `$true, `$true) } catch {}
+          if (-not (Get-Printer -Name '$nowa' -ErrorAction SilentlyContinue)) { try { `$n.AddWindowsPrinterConnection('$nowa') } catch {} }
+          `$def = (Get-CimInstance Win32_Printer -Filter 'Default=TRUE').Name
+          if (-not `$def -or ('$nazwy' -and `$def -match '$nazwy') -or `$def -match 'HP01') { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' LegacyDefaultPrinterMode 1 -Type DWord; `$n.SetDefaultPrinter('$nowa') }
+          "`$(Get-Date -f s) domyslna: `$((Get-CimInstance Win32_Printer -Filter 'Default=TRUE').Name); drukarki: `$((Get-Printer | ForEach-Object Name) -join ', ')" | Set-Content `$log
+          "@ -replace '(?m)^          ', '' | Set-Content "$d\uzytkownik.ps1" -Encoding UTF8
+          Get-ChildItem $d -Filter '*.log' | Remove-Item -Force -ErrorAction SilentlyContinue
+          $zal = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User } | Sort-Object -Unique)
+          if ($zal) {
+            $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$d\uzytkownik.ps1`""
+            $pr = New-ScheduledTaskPrincipal -GroupId 'S-1-5-4'   # INTERACTIVE - kazda zalogowana sesja
+            Register-ScheduledTask -TaskName 'M2 - drukarka HP-M125nw' -Action $a -Principal $pr -Force | Out-Null
+            Start-ScheduledTask -TaskName 'M2 - drukarka HP-M125nw'
+            Start-Sleep 60
+            Unregister-ScheduledTask -TaskName 'M2 - drukarka HP-M125nw' -Confirm:$false
+            foreach ($l in Get-ChildItem $d -Filter '*.log') { $w.Add("$($l.BaseName): " + (Get-Content $l.FullName -Raw).Trim()) }
+            if (-not (Get-ChildItem $d -Filter '*.log')) { $w.Add("zalogowani ($($zal -join ',')) - skrypt sesji nie zostawil wyniku") }
+          } else { $w.Add('nikt nie jest zalogowany - polaczenie z GPO przy najblizszym logowaniu') }
+          $Ansible.Result = @($w)
+      become: true
+      register: _k
+
+    - ansible.builtin.debug:
+        msg: "{{ _k.result }}"
