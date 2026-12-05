@@ -75,6 +75,15 @@
           else { $r.opis += "brak dostepu do $Instalator"; return } }
         $logDir = 'C:\ProgramData\KlinikaXP-update'
         New-Item -ItemType Directory -Force $logDir | Out-Null
+        # kopia lokalna instalatora (z QNAP lokalizacji) - instalacja nie czyta potem z sieci
+        $lok = Join-Path $logDir ([IO.Path]::GetFileName($Instalator))
+        $zr = Get-Item -LiteralPath $Instalator
+        if (-not ((Test-Path -LiteralPath $lok) -and (Get-Item -LiteralPath $lok).Length -eq $zr.Length)) {
+          Get-ChildItem $logDir -Filter '*.exe' | Remove-Item -Force -ErrorAction SilentlyContinue
+          Copy-Item -LiteralPath $Instalator -Destination $lok -Force }
+        if ((Get-Item -LiteralPath $lok).Length -ne $zr.Length) { $r.opis += "kopia lokalna instalatora niepelna ($lok)"; return }
+        $r.opis += "instalator z $(([uri]$Instalator).Host) (kopia lokalna); "
+        $Instalator = $lok
         # Krok ACL instalatora ("Aktualizacje bez hasla administratora") zawodzi losowo (kod 7, "nadac uprawnien ... kod -1"),
         # przy identycznych uprawnieniach katalogu - chwilowe (obciazenie/skanowanie). Parametru do wylaczenia nie ma (/ACL=0 ignorowany).
         # -> do 3 prob z przerwa 30-60 s

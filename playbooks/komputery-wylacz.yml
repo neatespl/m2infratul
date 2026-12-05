@@ -1,0 +1,32 @@
+# Wylaczenie komputerow (Semaphore: "Komputery: wylaczenie"). Np. po nocnej aktualizacji.
+# Ankieta: komputery (wymagane, nazwy po przecinku).
+# BLOKADA: nigdy serwery - pomija grupe kxp_serwery, nazwy m2* i kazdy Windows Server (ProductType != 1).
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Wylaczenie
+  hosts: "{{ komputery | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Serwer - pomijam
+      ansible.builtin.meta: end_host
+      when: inventory_hostname in (groups['kxp_serwery'] | default([])) or inventory_hostname is match('m2')
+
+    - name: Wylaczenie za 1 min (tylko stacje robocze)
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $os = Get-CimInstance Win32_OperatingSystem
+          if ($os.ProductType -ne 1) { $Ansible.Changed = $false; $Ansible.Result = "POMINIETY: $($os.Caption) (serwer)"; return }
+          $u = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User }) | Sort-Object -Unique
+          shutdown.exe /s /t 60 /d p:0:0 /c "Wylaczenie po aktualizacji KlinikaXP (administrator)" | Out-Null
+          $Ansible.Changed = $true
+          $Ansible.Result = "WYLACZANY za 60 s; zalogowani: " + $(if ($u) { $u -join ',' } else { 'nikt' })
+      register: _w
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _w.result }}"

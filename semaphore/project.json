@@ -206,6 +206,18 @@
       ]
     },
     {
+      "name": "Komputery: wylaczenie",
+      "playbook": "playbooks/komputery-wylacz.yml",
+      "description": "Wylacza wskazane komputery za 60 s (np. po nocnej aktualizacji). NIGDY serwery: pomija kxp_serwery, nazwy m2* i Windows Server.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2,9tyk022", "type": "", "required": true}
+      ]
+    },
+    {
       "name": "KlinikaXP: diagnostyka",
       "playbook": "playbooks/klinikaxp-diag.yml",
       "description": "Uprawnienia katalogu KlinikaXP, procesy trzymajace pliki z C:\\BRI, fragmenty logow instalatora Inno. Nic nie zmienia.",
