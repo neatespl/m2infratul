@@ -15,14 +15,21 @@
       ansible.windows.win_powershell:
         parameters:
           AppDir: "{{ kxp_appdir }}"
+          Inst: "{{ kxp_instalatory[kxp_lok] }}"
+          InstR: "{{ kxp_instalatory['R'] }}"
+          Domain: "{{ ad_domain }}"
         script: |
-          param([string]$AppDir)
+          param([string]$AppDir, [string]$Inst, [string]$InstR, [string]$Domain)
+          $h = ([uri]$Inst).Host
+          $InstFqdn = if ($h -and $h -notmatch '\.') { $Inst.Replace($h, "$h.$Domain") } else { $Inst }
           $ErrorActionPreference = 'SilentlyContinue'
           $Ansible.Changed = $false
           $w = New-Object Collections.Generic.List[string]
           $w.Add('--- icacls ' + $AppDir)
           (icacls $AppDir) | Where-Object { $_ -match '\S' } | ForEach-Object { $w.Add($_.Trim()) }
           $w.Add('--- wlasciciel: ' + (Get-Acl $AppDir).Owner + '; dziedziczenie wylaczone: ' + (Get-Acl $AppDir).AreAccessRulesProtected)
+          foreach ($d in @($Inst, $InstR, $InstFqdn) | Select-Object -Unique) {
+            $w.Add("--- folder instalatorow $d : " + $(if (Test-Path -LiteralPath $d) { ((Get-ChildItem -LiteralPath $d -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Name) $($_.Length) B $($_.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))" }) -join '; ') } else { "BRAK DOSTEPU: $($Error[0].Exception.Message)" })) }
           $w.Add('--- procesy z modulami z C:\BRI:')
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
           foreach ($l in (Get-ChildItem 'C:\ProgramData\KlinikaXP-update' -Filter 'inno-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
