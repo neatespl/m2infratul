@@ -1,0 +1,54 @@
+# Bez automatycznego dodawania drukarek sieciowych (Semaphore: "Drukarki: bez automatycznego dodawania").
+# Ankieta: komputery (wymagane), wykonaj (bool; bez = tylko diagnostyka: kolejki, urzadzenia PnP, zrodlo dodania).
+# Wykonaj: NcdAutoSetup AutoSetup=0 (Private i Domain), usuwa urzadzenia PnP i kolejki sieciowe M125 (WSD/IPP).
+# Drukarki USB i polaczenia z serwerem wydruku zostaja.
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Automatyczne dodawanie drukarek
+  hosts: "{{ komputery | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Diagnostyka / wylaczenie
+      ansible.windows.win_powershell:
+        parameters:
+          Wykonaj: "{{ wykonaj | default(false) | bool }}"
+        script: |
+          param([object]$Wykonaj)
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $Wykonaj = "$Wykonaj" -match '^(true|1)$'
+          $w = New-Object Collections.Generic.List[string]
+          function Stan {
+            Get-Printer | Where-Object { $_.Name -match 'M125' } | ForEach-Object { $w.Add("kolejka: $($_.Name) typ=$($_.Type) port=$($_.PortName) sterownik=$($_.DriverName)") }
+            Get-PnpDevice | Where-Object { $_.FriendlyName -match 'M125|F89CF7' -or $_.InstanceId -match 'F89CF7|3CA82AF89CF7' } | ForEach-Object { $w.Add("pnp: $($_.Status) $($_.Class) $($_.FriendlyName) | $($_.InstanceId)") }
+          }
+          $w.Add('--- przed'); Stan
+          foreach ($k in 'Private', 'Domain') { $w.Add("NcdAutoSetup\$k AutoSetup=" + (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\NcdAutoSetup\$k").AutoSetup) }
+          $w.Add('--- skad (PrintService/Admin, DeviceSetupManager, 2 h):')
+          foreach ($q in @(@{ LogName = 'Microsoft-Windows-PrintService/Admin'; StartTime = (Get-Date).AddHours(-2) }, @{ LogName = 'Microsoft-Windows-DeviceSetupManager/Admin'; StartTime = (Get-Date).AddHours(-2) })) {
+            Get-WinEvent -FilterHashtable $q -MaxEvents 6 | ForEach-Object { $m = ($_.Message -replace '\s+', ' '); $w.Add("$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id): $($m.Substring(0, [math]::Min(200, $m.Length)))") } }
+          if ($Wykonaj) {
+            foreach ($k in 'Private', 'Domain') {
+              $p = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\NcdAutoSetup\$k"
+              if (-not (Test-Path $p)) { New-Item $p -Force | Out-Null }
+              Set-ItemProperty $p -Name AutoSetup -Value 0 -Type DWord }
+            $Ansible.Changed = $true
+            foreach ($i in 1..2) {
+              foreach ($pr in @(Get-Printer | Where-Object { $_.Type -eq 'Local' -and $_.Name -match 'M125' -and $_.PortName -match '^(WSD|IPP)' })) {
+                Remove-Printer -Name $pr.Name; $w.Add("usunieta kolejka $($pr.Name)") }
+              foreach ($dv in @(Get-PnpDevice | Where-Object { ($_.FriendlyName -match 'M125|F89CF7' -or $_.InstanceId -match 'F89CF7') -and $_.InstanceId -notmatch '^USB' -and $_.InstanceId -notmatch 'USBPRINT' })) {
+                pnputil /remove-device "$($dv.InstanceId)" | Out-Null; $w.Add("usuniete urzadzenie $($dv.InstanceId)") }
+              Start-Sleep 20 }
+            Start-Sleep 30
+            $w.Add('--- po (50 s)'); Stan
+          }
+          $Ansible.Result = @($w)
+      become: true
+      register: _a
+
+    - ansible.builtin.debug:
+        msg: "{{ _a.result }}"

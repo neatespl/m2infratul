@@ -234,6 +234,19 @@
       ]
     },
     {
+      "name": "Drukarki: bez automatycznego dodawania",
+      "playbook": "playbooks/drukarka-bez-auto.yml",
+      "description": "Wylacza automatyczne dodawanie drukarek sieciowych przez Windows i usuwa bezposrednie kolejki sieciowe M125 (WSD/IPP), zeby drukowac tylko przez serwer (log). USB zostaja. Bez 'wykonaj' tylko diagnostyka.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2", "type": "", "required": true},
+        {"name": "wykonaj", "title": "Wykonaj (bez zaznaczenia = tylko diagnostyka)", "description": "", "type": "boolean"}
+      ]
+    },
+    {
       "name": "Drukarki: ponow zadania z bledem",
       "playbook": "playbooks/drukarka-ponow.yml",
       "description": "Ponawia zadania wydruku ze stanem Error na wskazanych komputerach. Nic nie usuwa.",
