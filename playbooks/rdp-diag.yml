@@ -1,0 +1,47 @@
+# Pulpit zdalny - diagnostyka (Semaphore: "Windows: diagnostyka RDP"). NIC NIE ZMIENIA.
+# Ankieta: target (host/grupa Windows, np. m2srvapp20).
+# Pokazuje: usluge TermService i nasluch 3389, fDenyTSConnections, NLA, port RDP, reguly zapory dla RDP
+# (wlaczone/profil/zdalne adresy), profil sieci, sesje, ostatnie bledy logowania RDP i licencjonowania.
+- name: Diagnostyka RDP
+  hosts: "{{ target | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Stan RDP
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          $ts = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
+          $rdp = "$ts\WinStations\RDP-Tcp"
+          $pol = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services'
+          $s = Get-Service TermService, UmRdpService, SessionEnv
+          $w.Add('uslugi: ' + (($s | ForEach-Object { "$($_.Name)=$($_.Status)/$($_.StartType)" }) -join ', '))
+          $w.Add("fDenyTSConnections=$((Get-ItemProperty $ts).fDenyTSConnections) (polityka: $((Get-ItemProperty $pol).fDenyTSConnections))")
+          $w.Add("port=$((Get-ItemProperty $rdp).PortNumber) NLA(UserAuthentication)=$((Get-ItemProperty $rdp).UserAuthentication) SecurityLayer=$((Get-ItemProperty $rdp).SecurityLayer)")
+          $w.Add('nasluch: ' + ((Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq ((Get-ItemProperty $rdp).PortNumber) | ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }) -join '; '))
+          $w.Add('profile sieci: ' + ((Get-NetConnectionProfile | ForEach-Object { "$($_.InterfaceAlias)=$($_.NetworkCategory)" }) -join '; '))
+          $w.Add('zapora profile: ' + ((Get-NetFirewallProfile | ForEach-Object { "$($_.Name)=$($_.Enabled)/in:$($_.DefaultInboundAction)" }) -join '; '))
+          foreach ($r in (Get-NetFirewallPortFilter -Protocol TCP | Where-Object { $_.LocalPort -contains '3389' } | Get-NetFirewallRule)) {
+            $a = ($r | Get-NetFirewallAddressFilter).RemoteAddress -join ','
+            $w.Add("regula: $($r.DisplayName) [$($r.Direction)/$($r.Action)] wlaczona=$($r.Enabled) profil=$($r.Profile) zdalne=$a zrodlo=$($r.PolicyStoreSourceType)") }
+          foreach ($r in (Get-NetFirewallRule -DisplayGroup '*Pulpit zdalny*', '*Remote Desktop*')) {
+            $w.Add("grupa: $($r.DisplayName) wlaczona=$($r.Enabled) profil=$($r.Profile) zdalne=$((($r | Get-NetFirewallAddressFilter).RemoteAddress) -join ',')") }
+          $w.Add('sesje: ' + ((quser 2>&1) -join ' | '))
+          $w.Add("Remote Desktop Users: " + ((Get-LocalGroupMember -SID 'S-1-5-32-555' | ForEach-Object Name) -join ', '))
+          $w.Add('--- ostatnie zdarzenia (RDP/licencje/odmowy logowania), 24 h:')
+          $od = (Get-Date).AddHours(-24)
+          foreach ($q in @(
+              @{ LogName = 'Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational'; StartTime = $od; Level = 1,2,3 },
+              @{ LogName = 'Microsoft-Windows-RemoteDesktopServices-RdpCoreTS/Operational'; StartTime = $od; Level = 1,2,3 },
+              @{ LogName = 'System'; ProviderName = 'TermService', 'Microsoft-Windows-TerminalServices-Licensing', 'TermServLicensing', 'Schannel'; StartTime = $od },
+              @{ LogName = 'Security'; Id = 4625; StartTime = $od })) {
+            Get-WinEvent -FilterHashtable $q -MaxEvents 6 | ForEach-Object {
+              $w.Add("$($_.TimeCreated.ToString('MM-dd HH:mm')) $($_.LogName.Split('/')[0].Split('-')[-1]) $($_.Id): " + (($_.Message -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' ' -replace '\s+', ' ').Substring(0, [math]::Min(260, (($_.Message -split "`n" | Where-Object { $_ -match '\S' } | Select-Object -First 3) -join ' ' -replace '\s+', ' ').Length))) } }
+          $Ansible.Result = @($w)
+      become: true
+      register: _r
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _r.result }}"
