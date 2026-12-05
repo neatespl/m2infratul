@@ -1,0 +1,30 @@
+# Pulpit zdalny - wlaczenie (Semaphore: "Windows: wlacz RDP").
+# Ankieta: target (host Windows). Ustawia fDenyTSConnections=0 i wlacza reguly zapory grupy "Pulpit zdalny".
+# Bez restartu systemu i uslugi TermService (zalogowane sesje zostaja). NLA i grupy uprawnionych bez zmian.
+- name: Wlaczenie RDP
+  hosts: "{{ target | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: RDP i zapora
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $ts = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
+          $w = New-Object Collections.Generic.List[string]
+          if ((Get-ItemProperty $ts).fDenyTSConnections -ne 0) {
+            Set-ItemProperty $ts -Name fDenyTSConnections -Value 0; $Ansible.Changed = $true; $w.Add('fDenyTSConnections 1 -> 0') }
+          $rr = @(Get-NetFirewallRule -Group '@FirewallAPI.dll,-28752' | Where-Object { $_.Enabled -ne 'True' -and $_.DisplayName -notmatch 'obserwowanie|Shadow' })
+          if ($rr) { $rr | Enable-NetFirewallRule; $Ansible.Changed = $true; $w.Add('wlaczone reguly: ' + (($rr | ForEach-Object DisplayName) -join '; ')) }
+          $port = (Get-ItemProperty "$ts\WinStations\RDP-Tcp").PortNumber
+          $nas = $null
+          foreach ($i in 1..15) { $nas = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue; if ($nas) { break }; Start-Sleep 2 }
+          $w.Add("nasluch ${port}: " + $(if ($nas) { 'TAK' } else { 'NIE - TermService nie podjal zmiany' }))
+          $Ansible.Result = @($w)
+          if (-not $nas) { throw ($w -join ' | ') }
+      become: true
+      register: _r
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _r.result }}"

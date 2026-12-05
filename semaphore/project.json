@@ -242,6 +242,18 @@
       ]
     },
     {
+      "name": "Windows: wlacz RDP",
+      "playbook": "playbooks/rdp-wlacz.yml",
+      "description": "Wlacza Pulpit zdalny (fDenyTSConnections=0) i reguly zapory grupy Pulpit zdalny. Bez restartu; NLA i uprawnieni bez zmian.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "target", "title": "Host Windows", "description": "np. m2srvapp20", "type": "", "required": true}
+      ]
+    },
+    {
       "name": "Komputery: test sieci",
       "playbook": "playbooks/siec-test.yml",
       "description": "Z komputera: IP/brama/DNS, lokacja AD i DC, porty (Firebird 3050, SMB QNAP/M2RAPP01, LDAP/Kerberos DC, drukarka, internet), zrodlo czasu. Np. po przeniesieniu do innego VLAN-u. Nic nie zmienia.",
