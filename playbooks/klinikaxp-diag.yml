@@ -27,7 +27,7 @@
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
           foreach ($l in (Get-ChildItem 'C:\ProgramData\KlinikaXP-update' -Filter 'inno-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
             $w.Add("--- $($l.Name)")
-            Select-String -LiteralPath $l.FullName -Pattern 'uprawn|ACL|icacls|Defender|Exec|parametr|param|Command line|CreateProcess|Wynik|kod|Running|Exit' |
+            Select-String -LiteralPath $l.FullName -Pattern 'uprawn|Command line|kod|succeeded|Log closed|Rolling back|Exit code|Installation process|Fatal|PrepareToInstall' |
               Select-Object -First 40 | ForEach-Object { $w.Add(($_.Line -replace '^\d{4}-\d\d-\d\d \S+\s+', '').Trim()) } }
           $Ansible.Result = @($w)
       become: true
