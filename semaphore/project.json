@@ -220,6 +220,19 @@
       ]
     },
     {
+      "name": "Drukarki: ponow zadania z bledem",
+      "playbook": "playbooks/drukarka-ponow.yml",
+      "description": "Ponawia zadania wydruku ze stanem Error na wskazanych komputerach. Nic nie usuwa.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. bvdsw02", "type": "", "required": true},
+        {"name": "drukarka", "title": "Fragment nazwy kolejki", "description": "puste = wszystkie", "type": ""}
+      ]
+    },
+    {
       "name": "Komputery: wylaczenie",
       "playbook": "playbooks/komputery-wylacz.yml",
       "description": "Wylacza wskazane komputery za 60 s (np. po nocnej aktualizacji). NIGDY serwery: pomija kxp_serwery, nazwy m2* i Windows Server.",

@@ -1,0 +1,36 @@
+# Ponowienie zadan wydruku z bledem (Semaphore: "Drukarki: ponow zadania z bledem").
+# Ankieta: komputery (wymagane), drukarka (fragment nazwy kolejki; puste = wszystkie).
+# Tylko zadania ze stanem Error; nic nie usuwa.
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+- name: Ponowienie zadan
+  hosts: "{{ komputery | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Restart-PrintJob dla zadan z bledem
+      ansible.windows.win_powershell:
+        parameters:
+          Wzor: "{{ drukarka | default('', true) }}"
+        script: |
+          param([string]$Wzor)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          foreach ($p in Get-Printer | Where-Object { -not $Wzor -or $_.Name -like "*$Wzor*" }) {
+            foreach ($j in @(Get-PrintJob -PrinterName $p.Name | Where-Object { "$($_.JobStatus)" -match 'Error' })) {
+              Restart-PrintJob -PrinterName $p.Name -ID $j.Id
+              $w.Add("$($p.Name): ponowione zadanie $($j.Id) $($j.UserName) $($j.SubmittedTime.ToString('HH:mm')) ($($j.JobStatus))"); $Ansible.Changed = $true } }
+          Start-Sleep 30
+          foreach ($p in Get-Printer | Where-Object { -not $Wzor -or $_.Name -like "*$Wzor*" }) {
+            $jj = @(Get-PrintJob -PrinterName $p.Name)
+            $w.Add("$($p.Name): stan=$($p.PrinterStatus) -> $((Get-Printer -Name $p.Name).PrinterStatus); zadania: " + $(if ($jj) { ($jj | ForEach-Object { "$($_.Id) $($_.JobStatus)" }) -join '; ' } else { 'brak' })) }
+          $Ansible.Result = @($w)
+      become: true
+      register: _p
+
+    - ansible.builtin.debug:
+        msg: "{{ _p.result }}"
