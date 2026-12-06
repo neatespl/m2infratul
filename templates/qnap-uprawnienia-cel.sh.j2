@@ -46,7 +46,10 @@ acl() { # sciezka cale_drzewo(0/1) plik_acl_zrodla
   if [ "$TRYB" = Dopisz ]; then brak=$(grep -vxF -f "$3.t" "$3.f" | grep -E '^(default:)?(user|group):.+:')
   else brak=$(diff "$3.t" "$3.f" | grep '^[<>]'); fi
   [ -z "$brak" ] && { p "ACL bez zmian: $1"; return; }
-  p "ZMIANA ACL $1 (cale drzewo: $2):"; p "$brak" | sed 's/^/   /'
+  p "ZMIANA ACL $1 (cale drzewo: $2):"
+  p "$brak" | while IFS= read -r l; do r=${l#[<>] }; r=${r#default:}; t=${r%%:*}; n=${r#*:}; n=${n%:*}
+    nm=""; case "$n" in *[!0-9]*|"") ;; *) if [ "$t" = user ]; then nm=$(getent passwd "$n" | cut -d: -f1); else nm=$(getent group "$n" | cut -d: -f1); fi;; esac
+    p "   $l${nm:+   ($nm)}"; done
   [ $WYK = 1 ] || return
   b="$K/acl$(p "$1" | sed 's|^/share/CACHEDEV1_DATA||; s|/|_|g').txt"
   { if [ "$2" = 1 ]; then getfacl -R -p "$1"; else getfacl -p "$1"; fi; } > "$b" 2>/dev/null
