@@ -1,0 +1,14 @@
+export PATH=$PATH:/sbin:/usr/sbin:/usr/local/sbin
+C=/etc/config/smb.conf
+{% for u in qu_udzialy %}
+{% set n = qu_pary[u][qu_zrodlo] %}
+P=$(getcfg '{{ n }}' path -f $C)
+if [ -n "$P" ]; then
+{% for k in qu_klucze %}
+  printf 'SMB\t%s\t%s\t%s\n' '{{ u }}' '{{ k }}' "$(getcfg '{{ n }}' '{{ k }}' -f $C)"
+{% endfor %}
+{% for d in qu_katalogi[u] %}
+  if [ -e "$P/{{ d.sciezka }}" ]; then printf 'ACL\t%s\t%s\t%s\n' '{{ u }}' '{{ d.sciezka }}' '{{ d.rekurencja | int }}'; getfacl -p "$P/{{ d.sciezka }}" 2>/dev/null | grep -vE '^#|^$'; echo KONIEC; fi
+{% endfor %}
+fi
+{% endfor %}

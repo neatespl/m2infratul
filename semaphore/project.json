@@ -18,6 +18,12 @@
       "type": "login_password",
       "login": "",
       "file": "/opt/semaphore/keys/vault_m2infratul.pass"
+    },
+    {
+      "name": "qnap-claude",
+      "type": "login_password",
+      "login": "claude",
+      "file": "/opt/semaphore/keys/qnap_claude.pass"
     }
   ],
   "repositories": [
@@ -34,6 +40,14 @@
       "type": "file",
       "inventory": "inventories/marcel2/hosts.yml",
       "key": "ansible-ssh",
+      "repository": "m2infratul"
+    },
+    {
+      "name": "qnap",
+      "type": "file",
+      "inventory": "inventories/qnap/hosts.yml",
+      "key": "qnap-claude",
+      "become_key": "qnap-claude",
       "repository": "m2infratul"
     }
   ],
@@ -346,6 +360,21 @@
         {"name": "reinstaluj", "title": "Komputery: zainstaluj ponownie, nawet gdy wersja aktualna", "description": "np. po przerwanej instalacji; serwerow nie dotyczy", "type": "boolean"},
         {"name": "restart_po", "title": "Komputery: restart po instalacji", "description": "tylko stacje robocze, nigdy serwery", "type": "boolean"},
         {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = wszystkie z OU RADIOWA i WOLOSKA", "type": ""}
+      ]
+    },
+    {
+      "name": "QNAP: wyrownaj uprawnienia",
+      "playbook": "playbooks/qnap-uprawnienia.yml",
+      "description": "Kopiuje uprawnienia udzialow (smb.conf + ACL, m.in. Public\\KlinikaXP i Multimedia\\Media) z QNAP-a zrodlowego na drugi. Bez 'wykonaj' tylko podglad. Tryb Dopisz niczego nie odbiera, dostepu dla guest nie kopiuje. Kopia na celu: .m2-kopia-uprawnien-<data>.",
+      "inventory": "qnap",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [],
+      "survey_vars": [
+        {"name": "zrodlo", "title": "Zrodlo: R = QRADIOWA, W = QWOLOSKA", "description": "gdzie uprawnienia sa prawidlowe; cel = drugi QNAP", "type": "", "required": true},
+        {"name": "udzialy", "title": "Udzialy (puste = wszystkie)", "description": "Public, Dane, homes, Multimedia, Backup, M2Q", "type": ""},
+        {"name": "tryb", "title": "Tryb: Dopisz albo Zastap", "description": "Dopisz (domyslnie) tylko dodaje; Zastap = cel dokladnie jak zrodlo", "type": ""},
+        {"name": "wykonaj", "title": "Wykonaj zmiany", "description": "bez zaznaczenia tylko podglad roznic", "type": "boolean"}
       ]
     }
   ],

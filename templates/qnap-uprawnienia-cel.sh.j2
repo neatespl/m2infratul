@@ -1,0 +1,83 @@
+export PATH=$PATH:/sbin:/usr/sbin:/usr/local/sbin:/usr/local/samba/bin
+C=/etc/config/smb.conf; D=/share/CACHEDEV1_DATA; K=$D/.m2-kopia-uprawnien-{{ qu_data }}
+WYK={{ qu_wykonaj | ternary(1, 0) }}; TRYB={{ qu_tryb }}; T=/tmp/m2qu.$$; mkdir -p $T
+[ $WYK = 1 ] && { mkdir -p $K; cp -p $C $K/smb.conf; echo "kopia: $K"; }
+p() { printf '%s\n' "$1"; }   # wypisanie bez interpretacji \ (np. \040 w ACL)
+
+# nazwa udzialu (jak na QRADIOWA) -> nazwa na tym QNAP-ie
+nazwa() { case "$1" in
+{% for u, para in qu_pary.items() %}
+  '{{ u }}') echo '{{ para[qu_cel] }}';;
+{% endfor %}
+  *) p "$1";; esac; }
+
+# wpis listy smb (jan, "jan", @"MARCEL2VET\grupa") znany na tym QNAP-ie? guest tylko w "invalid users"
+znany() { n="$1"; g=0; case "$n" in @*) g=1; n=${n#@};; esac; n=${n#\"}; n=${n%\"}
+  [ $g = 0 ] && [ "$n" = root ] && return 0                  # root zna Samba, getent nie
+  [ "$n" = guest ] && [ "$2" != invalid ] && return 1        # gosciowi nie nadajemy dostepu
+  if [ $g = 1 ]; then getent group "$n" >/dev/null || [ "$n" = everyone ] || [ "$n" = administrators ]; else getent passwd "$n" >/dev/null; fi; }
+
+lista() { # udzial klucz wartosc_zrodla
+  kl=""; [ "$2" = "invalid users" ] && kl=invalid
+  stara=$(getcfg "$1" "$2" -f $C); nowa=""; IFS_OLD=$IFS; IFS=','
+  if [ "$TRYB" = Dopisz ]; then for e in $stara; do [ -n "$e" ] && znany "$e" "$kl" && case ",$nowa," in *",$e,"*) ;; *) nowa="${nowa:+$nowa,}$e";; esac; done; fi
+  for e in $3; do [ -n "$e" ] && znany "$e" "$kl" && case ",$nowa," in *",$e,"*) ;; *) nowa="${nowa:+$nowa,}$e";; esac; done
+  IFS=$IFS_OLD
+  [ "$stara" = "$nowa" ] && return
+  p "ZMIANA smb [$1] $2"; p "   bylo:   $(p "$stara" | cut -c1-200)"; p "   bedzie: $nowa"
+  [ $WYK = 1 ] && setcfg "$1" "$2" "$nowa" -f $C
+}
+
+# wpisy ACL (format getfacl) tylko dla kont/grup znanych na tym QNAP-ie
+filtruj() { while IFS= read -r l; do
+  case "$l" in
+    *user:guest:r*|*user:guest:?w*|*user:guest:??x) ;;   # dostep goscia - nie kopiujemy
+    user:?*:*|default:user:?*:*) n=${l#default:}; n=${n#user:}; n=${n%:*}; getent passwd "$(printf '%b' "$n")" >/dev/null && p "$l";;
+    group:?*:*|default:group:?*:*) n=${l#default:}; n=${n#group:}; n=${n%:*}; getent group "$(printf '%b' "$n")" >/dev/null && p "$l";;
+    *) p "$l";;
+  esac; done; }
+
+acl() { # sciezka cale_drzewo(0/1) plik_acl_zrodla
+  [ -e "$1" ] || { p "BRAK $1 - pomijam"; return; }
+  filtruj < "$3" | sort > "$3.f"
+  getfacl -p "$1" 2>/dev/null | grep -vE '^#|^$' | sort > "$3.t"
+  if [ "$TRYB" = Dopisz ]; then brak=$(grep -vxF -f "$3.t" "$3.f" | grep -E '^(default:)?(user|group):.+:')
+  else brak=$(diff "$3.t" "$3.f" | grep '^[<>]'); fi
+  [ -z "$brak" ] && { p "ACL bez zmian: $1"; return; }
+  p "ZMIANA ACL $1 (cale drzewo: $2):"; p "$brak" | sed 's/^/   /'
+  [ $WYK = 1 ] || return
+  b="$K/acl$(p "$1" | sed 's|^/share/CACHEDEV1_DATA||; s|/|_|g').txt"
+  { if [ "$2" = 1 ]; then getfacl -R -p "$1"; else getfacl -p "$1"; fi; } > "$b" 2>/dev/null
+  grep -v '^default:' "$3.f" > "$3.p"
+  if [ "$TRYB" = Dopisz ]; then
+    setfacl -M "$3.f" "$1"
+    [ "$2" = 1 ] && { find "$1" -mindepth 1 -type d -exec setfacl -M "$3.f" {} +; find "$1" -mindepth 1 -type f -exec setfacl -M "$3.p" {} +; }
+  else
+    setfacl --set-file="$3.f" "$1"
+    [ "$2" = 1 ] && { find "$1" -mindepth 1 -type d -exec setfacl --set-file="$3.f" {} +; find "$1" -mindepth 1 -type f -exec setfacl --set-file="$3.p" {} +; }
+  fi
+  p "   zastosowano"
+}
+
+# dane ze zrodla
+cat > $T/dane <<'M2QUKONIEC'
+{{ qu_dane }}
+M2QUKONIEC
+
+plik=""; u_ost=""; i=0; TAB=$(printf '\t')
+while IFS= read -r l; do
+  case "$l" in
+    SMB"$TAB"*)
+      u=$(p "$l" | cut -f2); k=$(p "$l" | cut -f3); v=$(p "$l" | cut -f4-)
+      n=$(nazwa "$u"); [ "$u" != "$u_ost" ] && { echo; p "=== $u -> [$n]"; u_ost=$u; }
+      if [ -z "$(getcfg "$n" path -f $C)" ]; then p "BRAK udzialu $n - pomijam"; else lista "$n" "$k" "$v"; fi;;
+    ACL"$TAB"*)
+      u=$(p "$l" | cut -f2); s=$(p "$l" | cut -f3); r=$(p "$l" | cut -f4)
+      n=$(nazwa "$u"); pu=$(getcfg "$n" path -f $C); i=$((i+1)); plik=$T/acl.$i; : > $plik;;
+    KONIEC)
+      [ -n "$pu" ] && acl "$pu/$s" "$r" "$plik"; plik="";;
+    *) [ -n "$plik" ] && p "$l" >> "$plik";;
+  esac
+done < $T/dane
+rm -rf $T
+if [ $WYK = 1 ]; then smbcontrol all reload-config 2>/dev/null; echo; echo "samba: konfiguracja przeladowana"; else echo; echo "PODGLAD - nic nie zmieniono (zaznacz 'wykonaj')"; fi

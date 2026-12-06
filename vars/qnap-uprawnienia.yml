@@ -1,0 +1,17 @@
+# Pary udzialow QRADIOWA (R) / QWOLOSKA (W) i katalogi z kopiowanym ACL.
+# cale_drzewo: true = ACL na wszystkie pliki/podkatalogi (dla duzych udzialow - tylko katalog glowny).
+qu_pary:
+  Public:     { R: Public,     W: Public }
+  Dane:       { R: Dane,       W: Dane }
+  homes:      { R: homes,      W: homes }
+  Multimedia: { R: Multimedia, W: Multimedia }
+  Backup:     { R: Backup,     W: BACKUP }
+  M2Q:        { R: M2QR01,     W: M2QW01 }
+qu_katalogi:
+  Public:     [ { sciezka: ".", rekurencja: true } ]
+  Dane:       [ { sciezka: ".", rekurencja: true } ]
+  homes:      [ { sciezka: ".", rekurencja: false } ]      # prywatne katalogi uzytkownikow - bez rekurencji
+  Multimedia: [ { sciezka: ".", rekurencja: false }, { sciezka: "Media", rekurencja: true } ]   # Media = KlinikaXP
+  Backup:     [ { sciezka: ".", rekurencja: false } ]      # ~500 GB
+  M2Q:        [ { sciezka: ".", rekurencja: false } ]      # magazyn NFS Proxmox
+qu_klucze: ["write list", "read list", "valid users"]

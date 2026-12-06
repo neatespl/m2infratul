@@ -1,0 +1,53 @@
+# QNAP: wyrownanie uprawnien udzialow (Semaphore: "QNAP: wyrownaj uprawnienia"). Inventory "qnap".
+# Ankieta: zrodlo (R = QRADIOWA, W = QWOLOSKA; cel = drugi), udzialy (puste = wszystkie z qu_pary),
+#   tryb (Dopisz - tylko dopisuje brakujace, niczego nie odbiera; Zastap - cel = dokladnie zrodlo),
+#   wykonaj (bez = tylko podglad roznic).
+# Kopiuje listy smb.conf (write/read/valid users) i ACL katalogow z qu_katalogi. Konta/grupy nieznane
+# na celu sa pomijane (np. uszkodzone wpisy). Przed zmiana kopia na celu:
+#   /share/CACHEDEV1_DATA/.m2-kopia-uprawnien-<data>/ (smb.conf + getfacl). Samba: reload bez restartu.
+- name: Odczyt uprawnien ze zrodla
+  hosts: "{{ (zrodlo | default('R') | upper == 'W') | ternary('qwoloska', 'qradiowa') }}"
+  gather_facts: false
+  become: true
+  vars_files: [../vars/qnap-uprawnienia.yml]
+  vars:
+    qu_zrodlo: "{{ zrodlo | default('R') | upper }}"
+    qu_udzialy: "{{ (udzialy | default('', true) | replace(' ', '')).split(',') | select | list or (qu_pary.keys() | list) }}"
+  tasks:
+    - name: Nieznane udzialy?
+      ansible.builtin.assert:
+        that: qu_udzialy | difference(qu_pary.keys() | list) | length == 0
+        fail_msg: "Nieznane: {{ qu_udzialy | difference(qu_pary.keys() | list) }}. Dostepne: {{ qu_pary.keys() | list }}"
+
+    - name: Listy smb.conf i ACL
+      ansible.builtin.raw: "{{ lookup('ansible.builtin.template', '../templates/qnap-uprawnienia-zrodlo.sh.j2') }}"
+      register: _zr
+      changed_when: false
+
+    - name: Dane dla celu
+      ansible.builtin.set_fact:
+        qu_dane: "{{ _zr.stdout_lines | reject('match', '^\\s*$') | join('\n') }}"
+        qu_lista: "{{ qu_udzialy }}"
+      delegate_to: localhost
+      delegate_facts: true
+
+- name: Zapis na celu
+  hosts: "{{ (zrodlo | default('R') | upper == 'W') | ternary('qradiowa', 'qwoloska') }}"
+  gather_facts: false
+  become: true
+  vars_files: [../vars/qnap-uprawnienia.yml]
+  vars:
+    qu_cel: "{{ (zrodlo | default('R') | upper == 'W') | ternary('R', 'W') }}"
+    qu_tryb: "{{ (tryb | default('Dopisz', true) | lower == 'zastap') | ternary('Zastap', 'Dopisz') }}"
+    qu_wykonaj: "{{ wykonaj | default(false) | bool }}"
+    qu_dane: "{{ hostvars['localhost'].qu_dane }}"
+    qu_data: "{{ lookup('ansible.builtin.pipe', 'date +%Y%m%d-%H%M%S') }}"
+  tasks:
+    - name: Porownanie / zmiany
+      ansible.builtin.raw: "{{ lookup('ansible.builtin.template', '../templates/qnap-uprawnienia-cel.sh.j2') }}"
+      register: _cel
+      changed_when: "qu_wykonaj and 'ZMIANA' in _cel.stdout"
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _cel.stdout_lines | reject('match', '^\\s*$') | list }}"

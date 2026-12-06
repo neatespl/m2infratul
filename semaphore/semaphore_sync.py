@@ -134,6 +134,7 @@ def apply(fname, instance):
         iid[i["name"]], st = upsert(f"{P}/inventory", cur, {
             "name": i["name"], "project_id": pid, "type": i["type"], "inventory": i["inventory"],
             "ssh_key_id": kid.get(i["key"]) if i["key"] else None,
+            "become_key_id": kid.get(i["become_key"]) if i.get("become_key") else None,
             "repository_id": rid.get(i["repository"]) if i["repository"] else None})
         log("inventory", i["name"], st)
 
