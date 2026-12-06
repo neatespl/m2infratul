@@ -25,6 +25,8 @@
           $ErrorActionPreference = 'SilentlyContinue'
           $Ansible.Changed = $false
           $w = New-Object Collections.Generic.List[string]
+          $exe = Join-Path $AppDir 'bin\klinika.exe'
+          $w.Add('WERSJA klinika.exe: ' + $(if (Test-Path $exe) { $vi = (Get-Item $exe).VersionInfo; "$($vi.FileVersion) | $($vi.ProductName)" } else { 'BRAK ' + $exe }))
           $w.Add('--- icacls ' + $AppDir)
           (icacls $AppDir) | Where-Object { $_ -match '\S' } | ForEach-Object { $w.Add($_.Trim()) }
           $w.Add('--- wlasciciel: ' + (Get-Acl $AppDir).Owner + '; dziedziczenie wylaczone: ' + (Get-Acl $AppDir).AreAccessRulesProtected)
