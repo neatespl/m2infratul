@@ -32,15 +32,17 @@ lista() { # udzial klucz wartosc_zrodla
 filtruj() { while IFS= read -r l; do
   case "$l" in
     *user:guest:r*|*user:guest:?w*|*user:guest:??x) ;;   # dostep goscia - nie kopiujemy
-    user:?*:*|default:user:?*:*) n=${l#default:}; n=${n#user:}; n=${n%:*}; getent passwd "$(printf '%b' "$n")" >/dev/null && p "$l";;
-    group:?*:*|default:group:?*:*) n=${l#default:}; n=${n#group:}; n=${n%:*}; getent group "$(printf '%b' "$n")" >/dev/null && p "$l";;
+    user:?*:*|default:user:?*:*|group:?*:*|default:group:?*:*)
+      d=""; case "$l" in default:*) d="default:";; esac; r=${l#default:}; t=${r%%:*}; n=${r#*:}; pr=${n##*:}; n=${n%:*}
+      if [ "$t" = user ]; then id=$(getent passwd "$(printf '%b' "$n")" | cut -d: -f3); else id=$(getent group "$(printf '%b' "$n")" | cut -d: -f3); fi
+      [ -n "$id" ] && p "$d$t:$id:$pr";;   # setfacl na QNAP nie przyjmuje nazw z \ i spacja - numer z tego QNAP-a
     *) p "$l";;
   esac; done; }
 
 acl() { # sciezka cale_drzewo(0/1) plik_acl_zrodla
   [ -e "$1" ] || { p "BRAK $1 - pomijam"; return; }
   filtruj < "$3" | sort > "$3.f"
-  getfacl -p "$1" 2>/dev/null | grep -vE '^#|^$' | sort > "$3.t"
+  getfacl -p -n "$1" 2>/dev/null | grep -vE '^#|^$' | sort > "$3.t"
   if [ "$TRYB" = Dopisz ]; then brak=$(grep -vxF -f "$3.t" "$3.f" | grep -E '^(default:)?(user|group):.+:')
   else brak=$(diff "$3.t" "$3.f" | grep '^[<>]'); fi
   [ -z "$brak" ] && { p "ACL bez zmian: $1"; return; }
@@ -49,14 +51,13 @@ acl() { # sciezka cale_drzewo(0/1) plik_acl_zrodla
   b="$K/acl$(p "$1" | sed 's|^/share/CACHEDEV1_DATA||; s|/|_|g').txt"
   { if [ "$2" = 1 ]; then getfacl -R -p "$1"; else getfacl -p "$1"; fi; } > "$b" 2>/dev/null
   grep -v '^default:' "$3.f" > "$3.p"
-  if [ "$TRYB" = Dopisz ]; then
-    setfacl -M "$3.f" "$1"
-    [ "$2" = 1 ] && { find "$1" -mindepth 1 -type d -exec setfacl -M "$3.f" {} +; find "$1" -mindepth 1 -type f -exec setfacl -M "$3.p" {} +; }
+  if [ "$TRYB" = Dopisz ]; then o="-M"; else o="--set-file"; fi
+  if setfacl $o "$3.f" "$1"; then
+    [ "$2" = 1 ] && { find "$1" -mindepth 1 -type d -exec setfacl $o "$3.f" {} + ; find "$1" -mindepth 1 -type f -exec setfacl $o "$3.p" {} + ; }
+    p "   zastosowano"
   else
-    setfacl --set-file="$3.f" "$1"
-    [ "$2" = 1 ] && { find "$1" -mindepth 1 -type d -exec setfacl --set-file="$3.f" {} +; find "$1" -mindepth 1 -type f -exec setfacl --set-file="$3.p" {} +; }
+    p "   BLAD setfacl - ACL nie zmienione"; BLEDY=1
   fi
-  p "   zastosowano"
 }
 
 # dane ze zrodla
@@ -81,3 +82,5 @@ while IFS= read -r l; do
 done < $T/dane
 rm -rf $T
 if [ $WYK = 1 ]; then smbcontrol all reload-config 2>/dev/null; echo; echo "samba: konfiguracja przeladowana"; else echo; echo "PODGLAD - nic nie zmieniono (zaznacz 'wykonaj')"; fi
+[ "$BLEDY" = 1 ] && { echo "WYSTAPILY BLEDY (patrz wyzej)"; exit 1; }
+exit 0
