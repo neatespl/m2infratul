@@ -1,0 +1,50 @@
+export PATH=$PATH:/sbin:/usr/sbin:/usr/local/sbin:/usr/local/samba/bin
+C=/etc/config/smb.conf; D=/share/CACHEDEV1_DATA; S=$D/.m2-straz; mkdir -p $S
+WYK={{ qs_wykonaj | ternary(1, 0) }}; ZM=0; RELOAD=0
+p() { printf '%s\n' "$1"; }
+# bez winbind nazwy domenowe sie nie rozwiazuja - nic nie ruszamy
+getent group 'MARCEL2VET\użytkownicy domeny' >/dev/null || { p "BLAD: winbind/Samba nie odpowiada - pomijam (sprobuje przy nastepnym uruchomieniu)"; exit 2; }
+wartosc() { awk -v s="[$1]" -v k="$2 = " '$0==s{f=1;next} /^\[/{f=0} f && index($0,k)==1{print substr($0,length(k)+1); exit}' $C; }
+smb() { # udzial klucz wymagane(oddzielone \n)
+  stara=$(wartosc "$1" "$2"); nowa="$stara"
+  if p "$stara" | sed 's/MARCEL2VET\\//g' | grep -q -e 'MARCEL' -e '"MA"' -e '"omek"' -e '"ain"'; then nowa=""; p "USZKODZONA lista [$1] $2 - zastepuje wymagana"; fi
+  while IFS= read -r e; do [ -n "$e" ] || continue; case ",$nowa," in *",$e,"*) ;; *) nowa="${nowa:+$nowa,}$e";; esac; done <<WYM
+$3
+WYM
+  [ "$stara" = "$nowa" ] && return
+  ZM=1; RELOAD=1; p "NAPRAWA smb [$1] $2"; p "   bylo:   $(p "$stara" | cut -c1-160)"; p "   jest:   $nowa"
+  [ $WYK = 1 ] && setcfg "$1" "$2" "$nowa" -f $C
+}
+acl() { # katalog rekurencja wpisy(\n)
+  k=$D/$1; [ -d "$k" ] || { p "brak katalogu $1 - pomijam"; return; }
+  akt=$(getfacl -pn "$k" 2>/dev/null)
+  while IFS= read -r w; do [ -n "$w" ] || continue
+    t=${w%%:*}; n=${w#*:}
+    if [ "$t" = u ]; then id=$(getent passwd "$n" | cut -d: -f3); tt=user; else id=$(getent group "$n" | cut -d: -f3); tt=group; fi
+    [ -n "$id" ] || { p "OSTRZEZENIE: nie znam $w"; continue; }
+    p "$akt" | grep -q "^$tt:$id:rwx" && p "$akt" | grep -q "^default:$tt:$id:rwx" && continue
+    ZM=1; p "NAPRAWA acl $1: $w (id $id)$( [ "$2" = True ] && echo ' - cale drzewo')"
+    [ $WYK = 1 ] || continue
+    if [ "$2" = True ]; then setfacl -R -m "$t:$id:rwx,m::rwx" "$k"; find "$k" -type d -exec setfacl -m "d:$t:$id:rwx,d:m::rwx" {} +
+    else setfacl -m "$t:$id:rwx,m::rwx,d:$t:$id:rwx,d:m::rwx" "$k"; fi
+  done <<WPI
+$3
+WPI
+}
+[ $WYK = 1 ] && cp -p $C $S/smb.conf.ostatni
+{% for u, kl in qs_stan[inventory_hostname].smb.items() %}
+{% for k, lst in kl.items() %}
+smb '{{ u }}' '{{ k }}' '{{ lst | join("\n") }}'
+{% endfor %}
+{% endfor %}
+{% for a in qs_stan[inventory_hostname].acl %}
+acl '{{ a.katalog }}' '{{ a.rekurencja }}' '{{ a.wpisy | join("\n") }}'
+{% endfor %}
+# zmiana numeracji idmap (po restarcie Samby) - zapis do historii
+for n in 'MARCEL2VET\użytkownicy domeny' 'MARCEL2VET\!admlok - administratorzy lokalni' 'MARCEL2VET\administratorzy domeny'; do getent group "$n"; done | cut -d: -f1,3 > $S/idmap.nowy
+getent passwd 'MARCEL2VET\weterynarz' | cut -d: -f1,3 >> $S/idmap.nowy
+if [ -f $S/idmap.txt ] && ! cmp -s $S/idmap.txt $S/idmap.nowy; then p "UWAGA: zmienila sie numeracja kont domenowych (idmap):"; diff $S/idmap.txt $S/idmap.nowy | grep '^[<>]'; fi
+mv $S/idmap.nowy $S/idmap.txt
+if [ $RELOAD = 1 ] && [ $WYK = 1 ]; then smbcontrol smbd reload-config && p "samba: przeladowana"; fi
+[ $ZM = 1 ] && { [ $WYK = 1 ] && echo "$(date '+%F %T') naprawa" >> $S/historia.log; p "WYNIK: byly braki ($( [ $WYK = 1 ] && echo naprawione || echo tylko podglad))"; exit 3; }
+p "WYNIK: wszystko zgodne"

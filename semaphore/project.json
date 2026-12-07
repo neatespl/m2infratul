@@ -376,9 +376,27 @@
         {"name": "tryb", "title": "Tryb: Dopisz albo Zastap", "description": "Dopisz (domyslnie) tylko dodaje; Zastap = cel dokladnie jak zrodlo", "type": ""},
         {"name": "wykonaj", "title": "Wykonaj zmiany", "description": "bez zaznaczenia tylko podglad roznic", "type": "boolean"}
       ]
+    },
+    {
+      "name": "QNAP: straznik uprawnien",
+      "playbook": "playbooks/qnap-straz.yml",
+      "description": "Co 15 min pilnuje uprawnien udzialow na QRADIOWA i QWOLOSKA (smb.conf + ACL wg vars/qnap-straz.yml). Braki dopisuje, nic nie odbiera; po naprawie zadanie konczy sie bledem (alarm). Historia: .m2-straz/historia.log na QNAP.",
+      "inventory": "qnap",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [],
+      "survey_vars": [
+        {"name": "podglad", "title": "Tylko podglad", "description": "bez zmian - pokazuje co bylby naprawione", "type": "boolean"}
+      ]
     }
   ],
   "schedules": [
+    {
+      "name": "QNAP: straznik co 15 min",
+      "template": "QNAP: straznik uprawnien",
+      "cron": "*/15 * * * *",
+      "owner": "m2ransible01"
+    },
     {
       "name": "Marcel2: niedziela 02:00",
       "template": "Aktualizacja (harmonogram)",

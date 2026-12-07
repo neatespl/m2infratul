@@ -1,0 +1,27 @@
+# QNAP: straznik uprawnien (Semaphore: "QNAP: straznik uprawnien", harmonogram co 15 min). Inventory "qnap".
+# Pilnuje list smb.conf i ACL z vars/qnap-straz.yml: brakujace wpisy dopisuje (nic nie odbiera),
+# uszkodzone listy (stara domena MARCEL2\...) zastepuje wymaganymi; po naprawie reload Samby.
+# Gdy cos naprawil - zadanie konczy sie BLEDEM (czerwone w Semaphore), zeby bylo widac. Historia:
+# /share/CACHEDEV1_DATA/.m2-straz/historia.log. Ankieta "podglad" = bez zmian.
+- name: Straznik uprawnien QNAP
+  hosts: all
+  gather_facts: false
+  become: true
+  vars_files: [../vars/qnap-straz.yml]
+  vars:
+    qs_wykonaj: "{{ not (podglad | default(false) | bool) }}"
+  tasks:
+    - name: Sprawdzenie / naprawa
+      ansible.builtin.raw: "{{ lookup('ansible.builtin.template', '../templates/qnap-straz.sh.j2') }}"
+      register: _st
+      changed_when: _st.rc == 3
+      failed_when: false
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ _st.stdout_lines | reject('match', '^\\s*$') | list }}"
+
+    - name: Alarm
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }}: {{ (_st.rc == 3) | ternary('uprawnienia byly niezgodne - patrz Wynik', 'blad sprawdzenia - patrz Wynik') }}"
+      when: _st.rc != 0

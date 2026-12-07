@@ -1,0 +1,46 @@
+# Strażnik uprawnień QNAP (playbooks/qnap-straz.yml). Stan wymagany - wpisy są DOPISYWANE gdy brakuje,
+# nic poza tym nie jest odbierane. Linia z uszkodzonymi wpisami starej domeny (MARCEL2\..., "MA", "omek")
+# jest zastępowana listą wymaganą.
+# smb: listy smb.conf (format jak w smb.conf). acl: katalogi (względem /share/CACHEDEV1_DATA),
+#   wpisy "u:konto" / "g:grupa" (rwx + domyślne), rekurencja = całe drzewo gdy brakuje na górze.
+qs_UD: '@"MARCEL2VET\Użytkownicy domeny"'
+qs_AL: '@"MARCEL2VET\!ADMLOK - Administratorzy lokalni"'
+qs_AD: '@"MARCEL2VET\Administratorzy domeny"'
+qs_gUD: 'g:MARCEL2VET\użytkownicy domeny'
+qs_gAL: 'g:MARCEL2VET\!admlok - administratorzy lokalni'
+qs_gAD: 'g:MARCEL2VET\administratorzy domeny'
+qs_uWET: 'u:MARCEL2VET\weterynarz'
+qs_stan:
+  qradiowa:
+    smb:
+      Public:     { write list: ['"admin"','"admneates"','"admmarcel2"',"{{ qs_UD }}"], read list: ['"claude"'], valid users: ['"root"','"admin"','"admneates"','"admmarcel2"',"{{ qs_UD }}","{{ qs_AL }}",'"claude"'] }
+      Dane:       { write list: ['"admin"','"admneates"',"{{ qs_UD }}"], valid users: ['"root"','"admin"','"admneates"',"{{ qs_UD }}","{{ qs_AL }}"] }
+      homes:      { write list: ['"admneates"','@"administrators"',"{{ qs_UD }}"], valid users: ['"root"','"admin"','"admneates"','@"administrators"',"{{ qs_UD }}","{{ qs_AL }}"] }
+      Backup:     { write list: ['@"administrators"','"admneates"',"{{ qs_AD }}","{{ qs_AL }}"], valid users: ['"root"','@"administrators"','"admneates"',"{{ qs_AD }}","{{ qs_AL }}"] }
+      Multimedia: { write list: ['"admin"','@"administrators"','"MARCEL2VET\weterynarz"',"{{ qs_AL }}",'"claude"'], valid users: ['"root"','"admin"','@"administrators"','"MARCEL2VET\weterynarz"',"{{ qs_AL }}",'"claude"'] }
+      M2QR01:     { write list: ['@"administrators"','"admneates"','"admmarcel2"',"{{ qs_AL }}"], valid users: ['"root"','@"administrators"','"admneates"','"admmarcel2"',"{{ qs_AL }}"] }
+    acl:
+      - { katalog: Public,           rekurencja: true,  wpisy: ["{{ qs_gUD }}"] }
+      - { katalog: Dane,             rekurencja: true,  wpisy: ["{{ qs_gUD }}"] }
+      - { katalog: homes,            rekurencja: false, wpisy: ["{{ qs_gUD }}"] }
+      - { katalog: Backup,           rekurencja: false, wpisy: ["{{ qs_gAD }}", "{{ qs_gAL }}"] }
+      - { katalog: Multimedia,       rekurencja: false, wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}"] }
+      - { katalog: Multimedia/Media, rekurencja: true,  wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}", "{{ qs_gUD }}"] }
+      - { katalog: MPROXR,           rekurencja: false, wpisy: ["{{ qs_gAL }}"] }
+      - { katalog: M2QR01,           rekurencja: false, wpisy: ["{{ qs_gAL }}"] }
+  qwoloska:
+    smb:
+      Public:     { write list: ['"admin"','"admneates"','"admmarcel2"',"{{ qs_UD }}","{{ qs_AL }}"], read list: ['"claude"'], valid users: ['"root"','"admin"','"admneates"','"admmarcel2"',"{{ qs_UD }}","{{ qs_AL }}",'"claude"'] }
+      Dane:       { write list: ['"admin"','"admneates"',"{{ qs_UD }}"], valid users: ['"root"','"admin"','"admneates"',"{{ qs_UD }}"] }
+      homes:      { write list: ['"admin"','"admneates"','@"administrators"',"{{ qs_UD }}"], valid users: ['"root"','"admin"','"admneates"','@"administrators"',"{{ qs_UD }}"] }
+      BACKUP:     { write list: ['"admin"','"admneates"','@"administrators"',"{{ qs_AD }}","{{ qs_AL }}"], valid users: ['"root"','"admin"','"admneates"','@"administrators"',"{{ qs_AD }}","{{ qs_AL }}"] }
+      Multimedia: { write list: ['"admin"','@"administrators"','"admmarcel2"','"claude"','"MARCEL2VET\weterynarz"',"{{ qs_AL }}"], valid users: ['"root"','@"everyone"','"admin"','@"administrators"','"admmarcel2"','"claude"','"MARCEL2VET\weterynarz"',"{{ qs_AL }}"] }
+      M2QW01:     { write list: ['@"administrators"','"admneates"','"admmarcel2"',"{{ qs_AL }}"], valid users: ['"root"','@"administrators"','"admneates"','"admmarcel2"',"{{ qs_AL }}"] }
+    acl:
+      - { katalog: Public,           rekurencja: true,  wpisy: ["{{ qs_gUD }}", "{{ qs_gAL }}"] }
+      - { katalog: Dane,             rekurencja: true,  wpisy: ["{{ qs_gUD }}"] }
+      - { katalog: homes,            rekurencja: false, wpisy: ["{{ qs_gUD }}"] }
+      - { katalog: BACKUP,           rekurencja: false, wpisy: ["{{ qs_gAD }}", "{{ qs_gAL }}"] }
+      - { katalog: Multimedia,       rekurencja: false, wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}"] }
+      - { katalog: Multimedia/Media, rekurencja: true,  wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}", "{{ qs_gUD }}"] }
+      - { katalog: M2QW01,           rekurencja: false, wpisy: ["{{ qs_gAL }}"] }
