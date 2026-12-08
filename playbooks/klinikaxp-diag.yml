@@ -1,6 +1,7 @@
 # KlinikaXP - diagnostyka instalatora (Semaphore: "KlinikaXP: diagnostyka"). NIC NIE ZMIENIA.
 # Ankieta: komputery (wymagane). Pokazuje: uprawnienia katalogu programu, procesy trzymajace pliki z C:\BRI,
 # z ostatnich logow Inno (C:\ProgramData\KlinikaXP-update) linie o uprawnieniach/ACL/Defender/parametrach.
+# Media: sciezki sieciowe z konfiguracji KlinikaXP i mapowan dyskow + test odczytu/zapisu (plik testowy od razu usuwany).
 - name: Przygotowanie
   hosts: localhost
   gather_facts: false
@@ -45,6 +46,24 @@
             cmd /c "net use \\$hh\IPC$ /delete /y 2>&1" | Out-Null
             foreach ($x in $ud, $d) { try { $zaw = @(Get-ChildItem -LiteralPath $x -Force -ErrorAction Stop | Select-Object -First 25 | ForEach-Object { $_.Name }); $w.Add("$x zawartosc: " + ($zaw -join ', ')); $w.Add("$x : OK; ACL: " + (((Get-Acl -LiteralPath $x).Access | ForEach-Object { "$($_.IdentityReference)=$($_.FileSystemRights)" }) -join "; ")) } catch { $w.Add("$x : $($_.Exception.GetType().Name): $($_.Exception.Message)") } } }
             $w.Add("grupy konta: " + ((whoami /groups /fo csv | ConvertFrom-Csv | Where-Object { $_.Type -match "Grupa|Group" -and $_."Group Name" -match "MARCEL2VET" } | ForEach-Object { $_."Group Name" }) -join ", "))
+          # Media (zdjecia/dokumenty KlinikaXP): sciezki z plikow konfiguracyjnych, mapowania dyskow, test dostepu
+          $w.Add('--- MEDIA: sciezki sieciowe w konfiguracji ' + $AppDir)
+          $sc = New-Object Collections.Generic.List[string]
+          Get-ChildItem -LiteralPath $AppDir -Recurse -Depth 2 -Include *.ini,*.cfg,*.conf,*.xml,*.config,*.txt -File | Where-Object { $_.Length -lt 2MB } | ForEach-Object {
+            $f = $_.FullName
+            Select-String -LiteralPath $f -Pattern '\\\\[A-Za-z0-9._-]+\\|[A-Za-z]:\\[^\r\n]*media|media' | Select-Object -First 15 | ForEach-Object {
+              $w.Add("$($f.Substring($AppDir.Length)) : $($_.Line.Trim())")
+              foreach ($m in [regex]::Matches($_.Line, '(\\\\[^\s"''=;,]+|[A-Za-z]:\\[^\s"''=;,]+)')) { $sc.Add($m.Value.TrimEnd('\')) } } }
+          $w.Add('--- MEDIA: mapowane dyski uzytkownikow (HKU\*\Network)')
+          Get-ChildItem 'Registry::HKEY_USERS' | ForEach-Object { $s = $_.PSChildName; Get-ChildItem "Registry::HKEY_USERS\$s\Network" | ForEach-Object {
+            $r = (Get-ItemProperty $_.PSPath).RemotePath; $w.Add("$s $($_.PSChildName): -> $r"); $sc.Add($r) } }
+          $sc.Add('\\QWOLOSKA\Multimedia\Media'); $sc.Add('\\QRADIOWA\Multimedia\Media')
+          foreach ($p in ($sc | Where-Object { $_ -like '\\*' } | Select-Object -Unique)) {
+            try { $n = @(Get-ChildItem -LiteralPath $p -ErrorAction Stop | Select-Object -First 3000).Count
+                  $tf = Join-Path $p ('.ansible-test-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+                  $zap = try { [IO.File]::WriteAllText($tf, 'test'); Remove-Item -LiteralPath $tf -Force; 'zapis OK' } catch { "zapis: $($_.Exception.Message)" }
+                  $w.Add("TEST $p : odczyt OK ($n pozycji); $zap") }
+            catch { $w.Add("TEST $p : $($_.Exception.GetType().Name): $($_.Exception.Message)") } }
           $w.Add('--- procesy z modulami z C:\BRI:')
           Get-Process | ForEach-Object { $p = $_; try { if (($p.Modules | Where-Object { $_.FileName -like 'C:\BRI\*' }) -or $p.Path -like 'C:\BRI\*') { $w.Add("$($p.Name) pid $($p.Id) $($p.Path)") } } catch {} }
           foreach ($l in (Get-ChildItem 'C:\ProgramData\KlinikaXP-update' -Filter 'inno-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 2)) {
