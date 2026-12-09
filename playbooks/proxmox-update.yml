@@ -117,9 +117,15 @@
             except Exception:
                 pass
             print("cel=" + inne[0]); print("cel_wolne_gb=%.1f" % (m["available"] / 2**30 + max(arc, 0)))
-            zw = [v for v in vms if v["node"] == inne[0] and v["status"] == "running" and v["vmid"] in {{ pve_zwolnij_ram | default([]) | map(attribute='vmid') | list | to_json }}]
-            print("zwolnij=" + " ".join(str(v["vmid"]) for v in zw)); print("zwolnij_opis=" + " ".join("%s(%s)" % (v.get("name"), v["vmid"]) for v in zw))
-            print("zwolnij_gb=%.1f" % (sum(v["maxmem"] for v in zw) / 2**30))
+            # balloon: Proxmox sam odbiera pamiec maszynom z balloon (do minimum), gdy na wezle brakuje RAM
+            bal = 0
+            for v in vms:
+                if v["node"] == inne[0] and v["status"] == "running" and v["type"] == "qemu":
+                    c = j("/nodes/%s/qemu/%s/config" % (inne[0], v["vmid"]))
+                    b = int(c.get("balloon", c.get("memory", 0)) or 0)
+                    if 0 < b < int(c.get("memory", 0)):
+                        bal += (int(c["memory"]) - b) / 1024
+            print("cel_balloon_gb=%.1f" % bal)
         EOF
       register: _g
       changed_when: false
@@ -131,9 +137,8 @@
       ansible.builtin.set_fact:
         _restart_teraz: "{{ _tryb == 'aktualizacja' and _restart and _potrzebny }}"
         # zapas 1 GB na hipernadzorce drugiego wezla
-        _ram_ok_bez: "{{ not _ha or (g.ha_gb | float) + 1 <= (g.cel_wolne_gb | default(0) | float) }}"
-        # po chwilowym wylaczeniu maszyn bez HA z pve_zwolnij_ram na drugim wezle (group_vars/proxmox.yml)
-        _ram_ok: "{{ not _ha or (g.ha_gb | float) + 1 <= (g.cel_wolne_gb | default(0) | float) + (g.zwolnij_gb | default(0) | float) }}"
+        # wolne + to, co balloon moze odebrac maszynom na drugim wezle (bez wylaczania czegokolwiek); zapas 1 GB
+        _ram_ok: "{{ not _ha or (g.ha_gb | float) + 1 <= (g.cel_wolne_gb | default(0) | float) + (g.cel_balloon_gb | default(0) | float) }}"
 
     - name: Restart wezla Radiowa (HA zostaje - maszyny HA przenoszone na zywo)
       when: _restart_teraz and _ha
@@ -141,18 +146,7 @@
         - name: RAM na drugim wezle wystarczy na maszyny HA
           ansible.builtin.assert:
             that: _ram_ok
-            fail_msg: "Maszyny HA {{ g.ha }} = {{ g.ha_gb }} GB, na {{ g.cel | default('?') }} wolne ~{{ g.cel_wolne_gb | default('?') }} GB + {{ g.zwolnij_gb | default(0) }} GB po wylaczeniu {{ g.zwolnij_opis | default('-') }} (+1 GB zapasu) - NIE restartuje."
-        - name: Wylaczenie maszyn bez HA z pve_zwolnij_ram na {{ g.cel | default('?') }} (zawsze, na czas restartu)
-          when: g.zwolnij | default('') | length > 0
-          ansible.builtin.shell: |
-            for id in {{ g.zwolnij }}; do pvesh create /nodes/{{ g.cel }}/qemu/$id/status/shutdown --timeout 300 --forceStop 1 >/dev/null; done
-            for i in $(seq 1 80); do r=""; for id in {{ g.zwolnij }}; do
-              [ "$(pvesh get /nodes/{{ g.cel }}/qemu/$id/status/current --output-format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])')" = running ] && r="$r $id"; done
-              [ -z "$r" ] && echo wylaczone && exit 0; sleep 5; done; echo "nadal dziala:$r"; exit 1
-          register: _zw
-        - name: Zapamietaj do ponownego uruchomienia
-          when: g.zwolnij | default('') | length > 0
-          ansible.builtin.set_fact: { _zwolnione: "{{ g.zwolnij }}" }
+            fail_msg: "Maszyny HA {{ g.ha }} = {{ g.ha_gb }} GB, na {{ g.cel | default('?') }} wolne ~{{ g.cel_wolne_gb | default('?') }} GB + {{ g.cel_balloon_gb | default(0) }} GB z balloon (+1 GB zapasu) - NIE restartuje."
         - name: Tryb serwisowy (HA przenosi maszyny na zywo)
           ansible.builtin.shell: ha-manager crm-command node-maintenance enable "$(hostname -s)"
         - name: Czekam, az uslugi HA opuszcza wezel
@@ -187,18 +181,11 @@
           retries: 60
           delay: 10
           changed_when: false
-        - name: Ponowne uruchomienie chwilowo wylaczonych maszyn bez HA
-          when: _zwolnione is defined
-          ansible.builtin.shell: "for id in {{ _zwolnione }}; do pvesh create /nodes/{{ g.cel }}/qemu/$id/status/start >/dev/null && echo start $id; done"
       rescue:
         - name: Wyjscie z trybu serwisowego (jesli wlaczony)
           ansible.builtin.shell: ha-manager crm-command node-maintenance disable "$(hostname -s)"
           failed_when: false
           ignore_unreachable: true
-        - name: Ponowne uruchomienie chwilowo wylaczonych maszyn bez HA
-          when: _zwolnione is defined
-          ansible.builtin.shell: "for id in {{ _zwolnione }}; do pvesh create /nodes/{{ g.cel }}/qemu/$id/status/start >/dev/null; done"
-          failed_when: false
         - name: Zatrzymanie kolejki
           ansible.builtin.fail:
             msg: "Restart {{ inventory_hostname }} przerwany/nieudany - kolejne wezly NIE beda restartowane. Sprawdz: ha-manager status"
@@ -243,5 +230,5 @@
           - "jadro: {{ _rb.stdout }}"
           - "stan: {{ stan }}{{ ' - UWAGA: trwa kopia/migracja, restart zostalby zablokowany' if stan.kopie | int > 0 else '' }}"
           - "goscie: {{ g.goscie }}"
-          - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ ('MIESCI SIE' if _ram_ok_bez else ('MIESCI SIE po wylaczeniu ' ~ g.zwolnij_opis if _ram_ok else 'NIE MIESCI SIE')) ~ (('; na czas restartu wylaczane: ' ~ g.zwolnij_opis) if g.zwolnij | default('') | length > 0 else '')) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
+          - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ (('MIESCI SIE' if _ram_ok else 'NIE MIESCI SIE') ~ ' (w tym balloon ~' ~ (g.cel_balloon_gb | default(0)) ~ ' GB)')) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
           - "restart: {{ 'WYKONANY' if _restart_teraz else ('potrzebny (tryb aktualizacja + restart)' if _potrzebny else 'niepotrzebny') }}"
