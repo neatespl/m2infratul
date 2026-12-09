@@ -1,0 +1,3 @@
+# proxmox02 (Woloska, 10.2.1.3) - samodzielny wezel bez HA; restart tylko 20:30-06:00.
+pve_samodzielny: true
+maintenance_window_start: "20:30"

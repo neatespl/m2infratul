@@ -388,6 +388,22 @@
       "survey_vars": [
         {"name": "podglad", "title": "Tylko podglad", "description": "bez zmian - pokazuje co bylby naprawione", "type": "boolean"}
       ]
+    },
+    {
+      "name": "Proxmox: aktualizacja",
+      "playbook": "playbooks/proxmox-update.yml",
+      "description": "TYLKO NA ZADANIE. m2prox01 -> m2prox02 (Radiowa: HA zostaje, maszyny HA przenoszone na zywo, kontrola RAM) -> m2prox03/proxmox02 (Woloska: zwykly restart, tylko 20:30-06:00). raport = nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": ["vault"],
+      "survey_vars": [
+        {"name": "tryb", "title": "Tryb", "type": "enum", "required": true,
+         "values": [{"name": "raport (nic nie zmienia)", "value": "raport"}, {"name": "aktualizacja", "value": "aktualizacja"}]},
+        {"name": "restart", "title": "Restart wezlow, jesli potrzebny (po kolei)", "type": "boolean"},
+        {"name": "wezly", "title": "Tylko wezly (po przecinku, puste = wszystkie)", "description": "m2prox01, m2prox02, m2prox03 (= proxmox02 Woloska)", "type": ""},
+        {"name": "force_outside_window", "title": "Woloska poza oknem 20:30-06:00 (wymus)", "type": "boolean"}
+      ]
     }
   ],
   "schedules": [

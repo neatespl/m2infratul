@@ -1,0 +1,221 @@
+# Aktualizacja wezlow Proxmox Marcel2 - Semaphore: "Proxmox: aktualizacja". TYLKO NA ZADANIE (bez harmonogramu).
+# Ankieta: tryb = raport (NIC NIE ZMIENIA) | aktualizacja; restart = restart, jesli potrzebny; wezly = lista lub puste.
+# Kolejnosc: m2prox01 -> m2prox02 (Radiowa, m2cluster z HA) -> m2prox03 (= proxmox02, Woloska, bez HA).
+#  Radiowa: maszyny HA ZOSTAJA W HA - node-maintenance przenosi je na zywo (wspolny NFS m2r-nfs01) na drugi wezel,
+#    fencing zostaje wlaczony (kworum: wezel + qdevice PBS 10.1.1.252). Przed tym kontrola RAM drugiego wezla.
+#    Goscie bez HA (np. nTrueNas na lokalnym ZFS) - wylaczani przy restarcie i uruchamiani przez onboot.
+#    m2ransible01 (Semaphore) to vm:190 w HA - przenosi sie na zywo, zadanie trwa dalej.
+#  Woloska (pve_samodzielny): zwykly restart (Proxmox sam wylacza/wlacza gosci z onboot), TYLKO 20:30-06:00
+#    (maintenance_window_start w host_vars; wymuszenie: force_outside_window=true).
+#  Pierwszy blad zatrzymuje reszte.
+- name: Kontrole wstepne i kolejnosc
+  hosts: proxmox
+  become: true
+  gather_facts: false
+  run_once: true
+  vars:
+    kolejnosc: [m2prox01, m2prox02, m2prox03]
+  tasks:
+    - name: Tryb
+      ansible.builtin.assert:
+        that: (tryb | default('raport', true)) in ['raport', 'aktualizacja']
+        fail_msg: "tryb: raport albo aktualizacja"
+    - name: Kolejka wezlow
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: [pve_kolejka]
+      loop: "{{ kolejnosc | select('in', groups['proxmox']) | select('in', (wezly | default('', true)).split(',') | map('trim') | list if (wezly | default('', true)) else kolejnosc) | list }}"
+
+- name: Aktualizacja wezlow (po jednym)
+  hosts: pve_kolejka
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    _tryb: "{{ tryb | default('raport', true) }}"
+    _restart: "{{ restart | default(false) | bool }}"
+    _ha: "{{ not (pve_samodzielny | default(false) | bool) }}"
+  tasks:
+    - name: Okno serwisowe (Woloska) - tylko przy zmianach
+      ansible.builtin.include_tasks: ../tasks/maintenance-window.yml
+      when: _tryb == 'aktualizacja'
+
+    - name: Stan klastra / wezla
+      ansible.builtin.shell: |
+        if [ -f /etc/pve/corosync.conf ]; then
+          pvecm status | awk '/Quorate:/ {print "kworum=" $2} /^Nodes:/ {print "wezly=" $2} /^Flags:/ {print "flagi=" $2 $3 $4}'
+          ha-manager status | awk '/^fencing/ {gsub(/,/,"",$2); print "fencing=" $2}'
+          echo "maintenance=$(ha-manager status | grep -c maintenance || true)"
+        fi
+        echo "kopie=$(pvesh get /cluster/tasks --output-format json | python3 -c 'import json,sys; print(sum(1 for t in json.load(sys.stdin) if t["type"] in ("vzdump","qmigrate","vzmigrate") and "endtime" not in t))')"
+      args: { executable: /bin/bash }
+      register: _stan
+      changed_when: false
+    - name: Stan jako fakty
+      ansible.builtin.set_fact:
+        stan: "{{ dict(_stan.stdout_lines | map('split', '=', 1)) }}"
+    - name: Gotowosc
+      ansible.builtin.assert:
+        that:
+          - stan.kopie | int == 0
+          - not _ha or stan.kworum | default('') == 'Yes'
+          - not _ha or 'Qdevice' in stan.flagi | default('')
+          - not _ha or stan.fencing | default('') in ['armed', 'brak']
+          - not _ha or stan.maintenance | default('0') | int == 0
+        fail_msg: "Wezel/klaster nie jest gotowy: {{ stan }} (kworum Yes + Qdevice, fencing armed, bez maintenance, bez kopii/migracji)"
+
+    - name: Odswiez liste pakietow
+      ansible.builtin.apt: { update_cache: true }
+      changed_when: false
+    - name: Pakiety do aktualizacji
+      ansible.builtin.shell: apt list --upgradable 2>/dev/null | tail -n +2 | cut -d' ' -f1,2
+      register: _upg
+      changed_when: false
+    - name: Aktualizacja (dist-upgrade)
+      ansible.builtin.apt:
+        upgrade: dist
+        dpkg_options: force-confdef,force-confold
+      environment: { DEBIAN_FRONTEND: noninteractive }
+      when: _tryb == 'aktualizacja' and _upg.stdout_lines | length > 0
+      register: _apt
+
+    - name: Czy potrzebny restart
+      ansible.builtin.shell: |
+        cur=$(uname -r); new=$(ls -1v /boot/vmlinuz-* | tail -1 | sed 's#.*/vmlinuz-##')
+        if [ "$cur" != "$new" ]; then echo "tak: jadro $cur -> $new"
+        elif [ -f /var/run/reboot-required ]; then echo "tak: reboot-required ($(cat /var/run/reboot-required.pkgs 2>/dev/null | tr '\n' ' '))"
+        else echo "nie: $cur"; fi
+      register: _rb
+      changed_when: false
+
+    - name: Goscie, HA i RAM
+      ansible.builtin.shell: |
+        python3 - <<'EOF'
+        import json, subprocess
+        def j(*a): return json.loads(subprocess.check_output(["pvesh", "get", *a, "--output-format", "json"]))
+        n = "{{ inventory_hostname }}"
+        vms = j("/cluster/resources", "--type", "vm")
+        ha = set()
+        try:
+            ha = {s["sid"] for s in j("/cluster/ha/resources")}
+        except Exception:
+            pass
+        tu = [v for v in vms if v["node"] == n and v["status"] == "running"]
+        ha_tu = [v for v in tu if "%s:%s" % ("vm" if v["type"] == "qemu" else "ct", v["vmid"]) in ha]
+        print("goscie=" + " ".join("%s(%s)" % (v.get("name"), v["vmid"]) for v in tu))
+        print("ha=" + " ".join("%s(%s)" % (v.get("name"), v["vmid"]) for v in ha_tu))
+        print("ha_gb=%.1f" % (sum(v["maxmem"] for v in ha_tu) / 2**30))
+        inne = [x["node"] for x in j("/cluster/resources", "--type", "node") if x["node"] != n and x["status"] == "online"]
+        if inne:
+            m = j("/nodes/%s/status" % inne[0])["memory"]
+            arc = 0
+            try:
+                arc = float(subprocess.check_output(["ssh", "-o", "BatchMode=yes", inne[0], "awk '/^size/ {s=$3} /^c_min/ {m=$3} END {print (s-m)/2^30}' /proc/spl/kstat/zfs/arcstats"]).strip() or 0)
+            except Exception:
+                pass
+            print("cel=" + inne[0]); print("cel_wolne_gb=%.1f" % (m["available"] / 2**30 + max(arc, 0)))
+        EOF
+      register: _g
+      changed_when: false
+    - name: Goscie jako fakty
+      ansible.builtin.set_fact:
+        g: "{{ dict(_g.stdout_lines | map('split', '=', 1)) }}"
+        _potrzebny: "{{ _rb.stdout.startswith('tak') }}"
+    - name: Decyzja
+      ansible.builtin.set_fact:
+        _restart_teraz: "{{ _tryb == 'aktualizacja' and _restart and _potrzebny }}"
+        # zapas 1 GB na hipernadzorce drugiego wezla
+        _ram_ok: "{{ not _ha or (g.ha_gb | float) + 1 <= (g.cel_wolne_gb | default(0) | float) }}"
+
+    - name: Restart wezla Radiowa (HA zostaje - maszyny HA przenoszone na zywo)
+      when: _restart_teraz and _ha
+      block:
+        - name: RAM na drugim wezle wystarczy na maszyny HA
+          ansible.builtin.assert:
+            that: _ram_ok
+            fail_msg: "Maszyny HA {{ g.ha }} = {{ g.ha_gb }} GB, na {{ g.cel | default('?') }} wolne ~{{ g.cel_wolne_gb | default('?') }} GB (+1 GB zapasu) - NIE restartuje."
+        - name: Tryb serwisowy (HA przenosi maszyny na zywo)
+          ansible.builtin.command: "ha-manager crm-command node-maintenance enable {{ inventory_hostname }}"
+        - name: Czekam, az uslugi HA opuszcza wezel
+          ansible.builtin.shell: "ha-manager status | grep -E '^service .*\\({{ inventory_hostname }},' || true"
+          register: _ha_tu
+          until: _ha_tu.stdout | trim | length == 0
+          retries: 90
+          delay: 10
+          changed_when: false
+        - name: Restart (goscie bez HA wylaczani przez Proxmox, onboot wlaczy)
+          ansible.builtin.reboot:
+            reboot_timeout: 1500
+            msg: "Semaphore: Proxmox aktualizacja"
+            test_command: "pvecm status | grep -q 'Quorate:.*Yes'"
+        - name: Wezly online, kworum
+          ansible.builtin.shell: |
+            pvecm status | grep -q 'Quorate:.*Yes' && \
+            pvesh get /cluster/resources --type node --output-format json | python3 -c 'import json,sys; sys.exit(0 if all(n["status"]=="online" for n in json.load(sys.stdin)) else 1)'
+          register: _on
+          until: _on.rc == 0
+          retries: 60
+          delay: 10
+          changed_when: false
+        - name: Koniec trybu serwisowego (HA wraca maszyny na ten wezel)
+          ansible.builtin.command: "ha-manager crm-command node-maintenance disable {{ inventory_hostname }}"
+        - name: HA uspokojone (bez migracji/bledow, fencing armed)
+          ansible.builtin.shell: |
+            s=$(ha-manager status)
+            echo "$s" | grep -q '^fencing armed' && ! echo "$s" | grep -Eq 'migrate|relocate|error|fence|recovery|maintenance' && echo ok || echo czekam
+          register: _hs
+          until: _hs.stdout == 'ok'
+          retries: 60
+          delay: 10
+          changed_when: false
+      rescue:
+        - name: Wyjscie z trybu serwisowego (jesli wlaczony)
+          ansible.builtin.command: "ha-manager crm-command node-maintenance disable {{ inventory_hostname }}"
+          failed_when: false
+          ignore_unreachable: true
+        - name: Zatrzymanie kolejki
+          ansible.builtin.fail:
+            msg: "Restart {{ inventory_hostname }} przerwany/nieudany - kolejne wezly NIE beda restartowane. Sprawdz: ha-manager status"
+
+    - name: Restart wezla Woloska (bez HA)
+      when: _restart_teraz and not _ha
+      ansible.builtin.reboot:
+        reboot_timeout: 1500
+        msg: "Semaphore: Proxmox aktualizacja"
+
+    - name: Goscie z onboot dzialaja
+      when: _restart_teraz
+      ansible.builtin.shell: |
+        bad=""
+        for id in $(qm list | awk 'NR>1 {print $1}'); do
+          qm config $id | grep -q '^onboot: 1' && [ "$(qm status $id | awk '{print $2}')" != running ] && bad="$bad vm$id"; done
+        for id in $(pct list | awk 'NR>1 {print $1}'); do
+          pct config $id | grep -q '^onboot: 1' && [ "$(pct status $id | awk '{print $2}')" != running ] && bad="$bad ct$id"; done
+        echo "${bad:-ok}"
+      register: _vm
+      until: _vm.stdout == 'ok'
+      retries: 40
+      delay: 15
+      changed_when: false
+    - name: DNS z Pi-hole po restarcie
+      when: _restart_teraz
+      ansible.builtin.command: "dig +short +time=3 +tries=2 @{{ hostvars[item].ansible_host }} proxmox.com"
+      loop: "{{ groups['pihole'] }}"
+      delegate_to: localhost
+      become: false
+      register: _dns
+      until: _dns.stdout | trim | length > 0
+      retries: 20
+      delay: 15
+      changed_when: false
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg:
+          - "{{ inventory_hostname }} ({{ 'Radiowa, HA' if _ha else 'Woloska, bez HA' }}): tryb {{ _tryb }}, pakiety: {{ _upg.stdout_lines | length }}{{ ' (zainstalowane)' if _apt is changed else '' }}"
+          - "pakiety: {{ _upg.stdout_lines | map('regex_replace', '/.*', '') | join(', ') | truncate(600) }}"
+          - "jadro: {{ _rb.stdout }}"
+          - "goscie: {{ g.goscie }}"
+          - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ ('MIESCI SIE' if _ram_ok else 'NIE MIESCI SIE')) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
+          - "restart: {{ 'WYKONANY' if _restart_teraz else ('potrzebny (tryb aktualizacja + restart)' if _potrzebny else 'niepotrzebny') }}"
