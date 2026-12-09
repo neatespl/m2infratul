@@ -55,7 +55,8 @@
     - name: Stan jako fakty
       ansible.builtin.set_fact:
         stan: "{{ dict(_stan.stdout_lines | map('split', '=', 1)) }}"
-    - name: Gotowosc
+    - name: Gotowosc (blokuje tylko tryb aktualizacja; raport pokazuje stan)
+      when: _tryb == 'aktualizacja'
       ansible.builtin.assert:
         that:
           - stan.kopie | int == 0
@@ -216,6 +217,7 @@
           - "{{ inventory_hostname }} ({{ 'Radiowa, HA' if _ha else 'Woloska, bez HA' }}): tryb {{ _tryb }}, pakiety: {{ _upg.stdout_lines | length }}{{ ' (zainstalowane)' if _apt is changed else '' }}"
           - "pakiety: {{ _upg.stdout_lines | map('regex_replace', '/.*', '') | join(', ') | truncate(600) }}"
           - "jadro: {{ _rb.stdout }}"
+          - "stan: {{ stan }}{{ ' - UWAGA: trwa kopia/migracja, restart zostalby zablokowany' if stan.kopie | int > 0 else '' }}"
           - "goscie: {{ g.goscie }}"
           - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ ('MIESCI SIE' if _ram_ok else 'NIE MIESCI SIE')) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
           - "restart: {{ 'WYKONANY' if _restart_teraz else ('potrzebny (tryb aktualizacja + restart)' if _potrzebny else 'niepotrzebny') }}"
