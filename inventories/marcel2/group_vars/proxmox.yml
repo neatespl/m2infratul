@@ -1,6 +1,6 @@
 # Wezly Proxmox: aktualizacja tak, ale restart nigdy automatycznie (VM, HA, kworum) - recznie.
 reboot_forbidden: true
-# Maszyny BEZ HA, ktore wolno chwilowo wylaczyc na drugim wezle, gdy przy restarcie brakuje tam RAM dla
-# przenoszonych maszyn HA (szablon "Proxmox: aktualizacja"); po powrocie HA sa wlaczane ponownie.
+# Maszyny BEZ HA, ktore sa ZAWSZE wylaczane na drugim wezle na czas restartu wezla (zwalniaja RAM dla
+# przenoszonych maszyn HA; szablon "Proxmox: aktualizacja"); po powrocie HA sa wlaczane ponownie.
 pve_zwolnij_ram:
   - { vmid: 900, nazwa: nTrueNas }   # kopia domowego TrueNAS na m2prox01 (10 GB), uzytkownik OK 2026-12-09

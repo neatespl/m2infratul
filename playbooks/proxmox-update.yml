@@ -142,8 +142,8 @@
           ansible.builtin.assert:
             that: _ram_ok
             fail_msg: "Maszyny HA {{ g.ha }} = {{ g.ha_gb }} GB, na {{ g.cel | default('?') }} wolne ~{{ g.cel_wolne_gb | default('?') }} GB + {{ g.zwolnij_gb | default(0) }} GB po wylaczeniu {{ g.zwolnij_opis | default('-') }} (+1 GB zapasu) - NIE restartuje."
-        - name: Chwilowe wylaczenie maszyn bez HA na {{ g.cel | default('?') }} (brak RAM dla maszyn HA)
-          when: not _ram_ok_bez
+        - name: Wylaczenie maszyn bez HA z pve_zwolnij_ram na {{ g.cel | default('?') }} (zawsze, na czas restartu)
+          when: g.zwolnij | default('') | length > 0
           ansible.builtin.shell: |
             for id in {{ g.zwolnij }}; do pvesh create /nodes/{{ g.cel }}/qemu/$id/status/shutdown --timeout 300 --forceStop 1 >/dev/null; done
             for i in $(seq 1 80); do r=""; for id in {{ g.zwolnij }}; do
@@ -151,7 +151,7 @@
               [ -z "$r" ] && echo wylaczone && exit 0; sleep 5; done; echo "nadal dziala:$r"; exit 1
           register: _zw
         - name: Zapamietaj do ponownego uruchomienia
-          when: not _ram_ok_bez
+          when: g.zwolnij | default('') | length > 0
           ansible.builtin.set_fact: { _zwolnione: "{{ g.zwolnij }}" }
         - name: Tryb serwisowy (HA przenosi maszyny na zywo)
           ansible.builtin.shell: ha-manager crm-command node-maintenance enable "$(hostname -s)"
@@ -243,5 +243,5 @@
           - "jadro: {{ _rb.stdout }}"
           - "stan: {{ stan }}{{ ' - UWAGA: trwa kopia/migracja, restart zostalby zablokowany' if stan.kopie | int > 0 else '' }}"
           - "goscie: {{ g.goscie }}"
-          - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ ('MIESCI SIE' if _ram_ok_bez else ('MIESCI SIE po chwilowym wylaczeniu ' ~ g.zwolnij_opis ~ ' (+' ~ g.zwolnij_gb ~ ' GB, potem wlaczone)' if _ram_ok else 'NIE MIESCI SIE'))) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
+          - "{{ ('HA: ' ~ g.ha ~ ' = ' ~ g.ha_gb ~ ' GB -> ' ~ (g.cel | default('?')) ~ ' wolne ~' ~ (g.cel_wolne_gb | default('?')) ~ ' GB: ' ~ ('MIESCI SIE' if _ram_ok_bez else ('MIESCI SIE po wylaczeniu ' ~ g.zwolnij_opis if _ram_ok else 'NIE MIESCI SIE')) ~ (('; na czas restartu wylaczane: ' ~ g.zwolnij_opis) if g.zwolnij | default('') | length > 0 else '')) if _ha else 'bez HA: zwykly restart, tylko 20:30-06:00' }}"
           - "restart: {{ 'WYKONANY' if _restart_teraz else ('potrzebny (tryb aktualizacja + restart)' if _potrzebny else 'niepotrzebny') }}"
