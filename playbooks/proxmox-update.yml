@@ -95,7 +95,8 @@
         python3 - <<'EOF'
         import json, subprocess
         def j(*a): return json.loads(subprocess.check_output(["pvesh", "get", *a, "--output-format", "json"]))
-        n = "{{ inventory_hostname }}"
+        import socket
+        n = socket.gethostname().split(".")[0]   # nazwa wezla w Proxmox (m2prox03 = proxmox02)
         vms = j("/cluster/resources", "--type", "vm")
         ha = set()
         try:
@@ -137,9 +138,9 @@
             that: _ram_ok
             fail_msg: "Maszyny HA {{ g.ha }} = {{ g.ha_gb }} GB, na {{ g.cel | default('?') }} wolne ~{{ g.cel_wolne_gb | default('?') }} GB (+1 GB zapasu) - NIE restartuje."
         - name: Tryb serwisowy (HA przenosi maszyny na zywo)
-          ansible.builtin.command: "ha-manager crm-command node-maintenance enable {{ inventory_hostname }}"
+          ansible.builtin.shell: ha-manager crm-command node-maintenance enable "$(hostname -s)"
         - name: Czekam, az uslugi HA opuszcza wezel
-          ansible.builtin.shell: "ha-manager status | grep -E '^service .*\\({{ inventory_hostname }},' || true"
+          ansible.builtin.shell: ha-manager status | grep -E "^service .*\($(hostname -s)," || true
           register: _ha_tu
           until: _ha_tu.stdout | trim | length == 0
           retries: 90
@@ -160,7 +161,7 @@
           delay: 10
           changed_when: false
         - name: Koniec trybu serwisowego (HA wraca maszyny na ten wezel)
-          ansible.builtin.command: "ha-manager crm-command node-maintenance disable {{ inventory_hostname }}"
+          ansible.builtin.shell: ha-manager crm-command node-maintenance disable "$(hostname -s)"
         - name: HA uspokojone (bez migracji/bledow, fencing armed)
           ansible.builtin.shell: |
             s=$(ha-manager status)
@@ -172,7 +173,7 @@
           changed_when: false
       rescue:
         - name: Wyjscie z trybu serwisowego (jesli wlaczony)
-          ansible.builtin.command: "ha-manager crm-command node-maintenance disable {{ inventory_hostname }}"
+          ansible.builtin.shell: ha-manager crm-command node-maintenance disable "$(hostname -s)"
           failed_when: false
           ignore_unreachable: true
         - name: Zatrzymanie kolejki
