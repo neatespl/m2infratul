@@ -1,7 +1,7 @@
 # Aktualizacja Linux (apt full-upgrade + autoremove).
 # Ankieta w Semaphore:
 #   target  - host lub grupa (puste = linux)
-#   restart - zaznaczone: restart, jesli system go wymaga (/var/run/reboot-required);
+#   restart - nie | wymagany (tylko gdy /var/run/reboot-required) | zawsze;
 #             wtedy serwery ida PO KOLEI, a nieudany restart zatrzymuje kolejke.
 # Nigdy nie restartowane automatycznie: reboot_forbidden=true (Proxmox, nansible01).
 # Pi-hole zawsze po kolei (DNS), po restarcie sprawdzany DNS.
@@ -18,7 +18,7 @@
   hosts: "{{ target | default('linux', true) }}:!pihole"
   become: true
   gather_facts: false
-  serial: "{{ 1 if (restart | default(false) | bool) else '100%' }}"
+  serial: "{{ '100%' if (restart | default('nie') | string | lower | trim) in ['nie', 'false', 'no', '0', '', 'none'] else 1 }}"
   ignore_unreachable: true
   tasks:
     - ansible.builtin.import_tasks: ../tasks/apt-upgrade.yml

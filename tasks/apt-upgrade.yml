@@ -44,7 +44,7 @@
 - name: Decyzja o restarcie
   ansible.builtin.set_fact:
     _do_reboot: >-
-      {{ _rr.stat.exists and (restart | default(false) | bool)
+      {{ (restart_tryb == 'zawsze' or (restart_tryb == 'wymagany' and _rr.stat.exists))
          and not (reboot_forbidden | default(false) | bool) and _upd_blad is not defined }}
 
 - name: Restart
@@ -78,5 +78,5 @@
       restart wymagany: {{ 'tak' if _rr.stat.exists else 'nie' }};
       restart: {{ 'WYKONANY (' ~ (_sysstate.stdout | default('?')) ~ ')' if (_do_reboot | bool)
                  else ('ZABRONIONY tu (reboot_forbidden) - zrob recznie' if (_rr.stat.exists and (reboot_forbidden | default(false) | bool))
-                 else ('pominiety (nie zaznaczono "restart")' if _rr.stat.exists else '-')) }}
+                 else ('pominiety (wybrano: nie restartuj)' if _rr.stat.exists else '-')) }}
       {{ ('; BLAD: ' ~ _upd_blad) if _upd_blad is defined else '' }}

@@ -34,7 +34,7 @@
   any_errors_fatal: true
   vars:
     _tryb: "{{ tryb | default('raport', true) }}"
-    _restart: "{{ restart | default(false) | bool }}"
+    _restart: "{{ restart_tryb }}"
     _ha: "{{ not (pve_samodzielny | default(false) | bool) }}"
   tasks:
     - name: Okno serwisowe (Woloska) - tylko przy zmianach
@@ -135,7 +135,7 @@
         _potrzebny: "{{ _rb.stdout.startswith('tak') }}"
     - name: Decyzja
       ansible.builtin.set_fact:
-        _restart_teraz: "{{ _tryb == 'aktualizacja' and _restart and _potrzebny }}"
+        _restart_teraz: "{{ _tryb == 'aktualizacja' and (_restart == 'zawsze' or (_restart == 'wymagany' and _potrzebny)) }}"
         # zapas 1 GB na hipernadzorce drugiego wezla
         # wolne + to, co balloon moze odebrac maszynom na drugim wezle (bez wylaczania czegokolwiek); zapas 1 GB
         _ram_ok: "{{ not _ha or (g.ha_gb | float) + 1 <= (g.cel_wolne_gb | default(0) | float) + (g.cel_balloon_gb | default(0) | float) }}"

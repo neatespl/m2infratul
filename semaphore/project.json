@@ -373,9 +373,24 @@
         },
         {
           "name": "restart",
-          "title": "Restart, jesli wymagany (serwery po kolei; Woloska tylko od 20:30)",
-          "type": "boolean",
-          "description": "Proxmox nigdy"
+          "title": "Restart serwerow",
+          "type": "enum",
+          "description": "serwery po kolei; Proxmox i serwer Ansible nigdy",
+          "values": [
+            {
+              "name": "NIE restartuj",
+              "value": "nie"
+            },
+            {
+              "name": "TYLKO gdy restart jest wymagany",
+              "value": "wymagany"
+            },
+            {
+              "name": "ZAWSZE restartuj",
+              "value": "zawsze"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -518,7 +533,18 @@
           "name": "reset_hasla",
           "title": "Ustaw ponownie haslo svc-ansible z vaulta",
           "description": "domyslnie tylko przy zakladaniu",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -574,7 +600,18 @@
           "name": "test_wydruk",
           "title": "Strona testowa z M2RAPP01",
           "description": "",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "komputery",
@@ -605,7 +642,18 @@
           "name": "wlacz",
           "title": "Wlacz/napraw dziennik wydrukow",
           "description": "",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "target",
@@ -649,9 +697,20 @@
         },
         {
           "name": "wykonaj",
-          "title": "Wykonaj (bez zaznaczenia = tylko diagnostyka)",
+          "title": "Wykonaj (NIE = tylko diagnostyka)",
           "description": "",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -823,7 +882,18 @@
           "name": "gpupdate",
           "title": "Wykonaj gpupdate /target:computer (bez /force)",
           "description": "",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -854,13 +924,35 @@
           "name": "wymus",
           "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)",
           "description": "",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "tylko_serwery",
           "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)",
           "description": "np. zeby najpierw podniesc baze",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "serwery",
@@ -886,13 +978,35 @@
           "name": "reinstaluj",
           "title": "Komputery: zainstaluj ponownie, nawet gdy wersja aktualna",
           "description": "np. po przerwanej instalacji; serwerow nie dotyczy",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "restart_po",
           "title": "Komputery: restart po instalacji",
           "description": "tylko stacje robocze, nigdy serwery",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         },
         {
           "name": "komputery",
@@ -929,9 +1043,39 @@
         },
         {
           "name": "udzialy",
-          "title": "Udzialy (puste = wszystkie)",
-          "description": "Public, Dane, homes, Multimedia, Backup, M2Q",
-          "type": ""
+          "title": "Udzialy",
+          "type": "enum",
+          "values": [
+            {
+              "name": "wszystkie",
+              "value": "Public,Dane,homes,Multimedia,Backup,M2Q"
+            },
+            {
+              "name": "Public",
+              "value": "Public"
+            },
+            {
+              "name": "Dane",
+              "value": "Dane"
+            },
+            {
+              "name": "homes",
+              "value": "homes"
+            },
+            {
+              "name": "Multimedia",
+              "value": "Multimedia"
+            },
+            {
+              "name": "Backup",
+              "value": "Backup"
+            },
+            {
+              "name": "M2Q",
+              "value": "M2Q"
+            }
+          ],
+          "required": true
         },
         {
           "name": "tryb",
@@ -952,8 +1096,19 @@
         {
           "name": "wykonaj",
           "title": "Wykonaj zmiany",
-          "description": "bez zaznaczenia tylko podglad roznic",
-          "type": "boolean"
+          "description": "NIE = tylko podglad roznic",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -970,7 +1125,18 @@
           "name": "podglad",
           "title": "Tylko podglad",
           "description": "bez zmian - pokazuje co bylby naprawione",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -1003,8 +1169,24 @@
         },
         {
           "name": "restart",
-          "title": "Restart wezlow, jesli potrzebny (po kolei)",
-          "type": "boolean"
+          "title": "Restart serwerow",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE restartuj",
+              "value": "nie"
+            },
+            {
+              "name": "TYLKO gdy restart jest wymagany",
+              "value": "wymagany"
+            },
+            {
+              "name": "ZAWSZE restartuj",
+              "value": "zawsze"
+            }
+          ],
+          "required": true,
+          "description": "w trybie raport nic nie jest restartowane"
         },
         {
           "name": "wezly",
@@ -1037,7 +1219,18 @@
         {
           "name": "force_outside_window",
           "title": "Woloska poza oknem 20:30-06:00 (wymus)",
-          "type": "boolean"
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
         }
       ]
     }

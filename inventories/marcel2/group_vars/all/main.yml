@@ -33,3 +33,10 @@ baseline_packages:
   - unattended-upgrades
   - qemu-guest-agent
 
+
+# Ankieta "restart": nie | wymagany (tylko gdy system wymaga) | zawsze.
+# Zgodnosc wstecz: true/tak = wymagany, false/puste = nie.
+restart_tryb: >-
+  {{ {'true': 'wymagany', 'yes': 'wymagany', 'tak': 'wymagany', '1': 'wymagany',
+      'false': 'nie', 'no': 'nie', '0': 'nie', '': 'nie', 'none': 'nie'}.get(restart | default('nie') | string | lower | trim,
+      restart | default('nie') | string | lower | trim) }}
