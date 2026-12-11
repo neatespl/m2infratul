@@ -1,5 +1,5 @@
 # Aktualizacja wezlow Proxmox Marcel2 - Semaphore: "Proxmox: aktualizacja". TYLKO NA ZADANIE (bez harmonogramu).
-# Ankieta: tryb = raport (NIC NIE ZMIENIA) | aktualizacja; restart = restart, jesli potrzebny; wezly = lista lub puste.
+# Ankieta: tryb = raport (NIC NIE ZMIENIA) | aktualizacja; restart = nie|wymagany|zawsze; wezel_<nazwa> = TAK/NIE (wezly = lista ma pierwszenstwo).
 # Kolejnosc: m2prox01 -> m2prox02 (Radiowa, m2cluster z HA) -> m2prox03 (= proxmox02, Woloska, bez HA).
 #  Radiowa: maszyny HA ZOSTAJA W HA - node-maintenance przenosi je na zywo (wspolny NFS m2r-nfs01) na drugi wezel,
 #    fencing zostaje wlaczony (kworum: wezel + qdevice PBS 10.1.1.252). Przed tym kontrola RAM drugiego wezla.
@@ -25,6 +25,12 @@
         name: "{{ item }}"
         groups: [pve_kolejka]
       loop: "{{ kolejnosc | select('in', groups['proxmox']) | select('in', (wezly | default('', true)).split(',') | map('trim') | list if (wezly | default('', true)) else kolejnosc) | list }}"
+      # ankieta: pole wezel_<nazwa> = true/false na kazdy wezel (domyslnie true); wezly (lista) ma pierwszenstwo - harmonogramy
+      when: (wezly | default('', true) | length > 0) or (lookup('ansible.builtin.vars', 'wezel_' ~ item, default='true') | bool)
+    - name: Wybrano co najmniej jeden wezel
+      ansible.builtin.assert:
+        that: groups['pve_kolejka'] | default([]) | length > 0
+        fail_msg: "Nie wybrano zadnego wezla (wszystkie pola wezel_* = NIE)"
 
 - name: Aktualizacja wezlow (po jednym)
   hosts: pve_kolejka

@@ -1189,32 +1189,52 @@
           "description": "w trybie raport nic nie jest restartowane"
         },
         {
-          "name": "wezly",
-          "title": "Ktore wezly (w tej kolejnosci)",
+          "name": "wezel_m2prox01",
+          "title": "Wezel m2prox01 (Radiowa)",
           "type": "enum",
+          "required": true,
           "values": [
             {
-              "name": "Radiowa: m2prox01 -> m2prox02",
-              "value": "m2prox01,m2prox02"
+              "name": "TAK",
+              "value": "true"
             },
             {
-              "name": "m2prox01",
-              "value": "m2prox01"
-            },
-            {
-              "name": "m2prox02",
-              "value": "m2prox02"
-            },
-            {
-              "name": "Woloska: m2prox03 (proxmox02, od 20:30)",
-              "value": "m2prox03"
-            },
-            {
-              "name": "wszystkie (Radiowa, potem Woloska)",
-              "value": "m2prox01,m2prox02,m2prox03"
+              "name": "NIE",
+              "value": "false"
             }
-          ],
-          "required": true
+          ]
+        },
+        {
+          "name": "wezel_m2prox02",
+          "title": "Wezel m2prox02 (Radiowa, tu dziala m2ransible01 - przenosi sie na zywo)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2prox03",
+          "title": "Wezel m2prox03 = proxmox02 (Woloska, tylko 20:30-06:00)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
         },
         {
           "name": "force_outside_window",
