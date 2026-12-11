@@ -78,8 +78,76 @@
       "survey_vars": [
         {
           "name": "target",
-          "title": "Cel: host lub grupa (puste = linux)",
-          "description": "np. nansible01, pihole, linux"
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -96,8 +164,40 @@
       "survey_vars": [
         {
           "name": "target",
-          "title": "Cel: host lub grupa (puste = linux)",
-          "description": "np. nansible01, pihole, linux"
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -114,8 +214,76 @@
       "survey_vars": [
         {
           "name": "target",
-          "title": "Cel: host lub grupa (puste = linux)",
-          "description": "np. nansible01, pihole, linux"
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -132,8 +300,76 @@
       "survey_vars": [
         {
           "name": "target",
-          "title": "Cel: host lub grupa",
-          "description": "puste = domyslny zestaw"
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
         },
         {
           "name": "restart",
@@ -156,8 +392,76 @@
       "survey_vars": [
         {
           "name": "target",
-          "title": "Cel: host lub grupa",
-          "description": "puste = linux + proxmox"
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
         }
       ]
     },
@@ -180,7 +484,9 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": []
     },
     {
@@ -190,11 +496,30 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "ad_admin_user", "title": "Administrator domeny (login)", "description": "np. neates", "type": "", "required": true},
-        {"name": "ad_admin_password", "title": "Haslo administratora", "description": "nie jest zapisywane", "type": "secret", "required": true},
-        {"name": "reset_hasla", "title": "Ustaw ponownie haslo svc-ansible z vaulta", "description": "domyslnie tylko przy zakladaniu", "type": "boolean"}
+        {
+          "name": "ad_admin_user",
+          "title": "Administrator domeny (login)",
+          "description": "np. neates",
+          "type": "",
+          "required": true
+        },
+        {
+          "name": "ad_admin_password",
+          "title": "Haslo administratora",
+          "description": "nie jest zapisywane",
+          "type": "secret",
+          "required": true
+        },
+        {
+          "name": "reset_hasla",
+          "title": "Ustaw ponownie haslo svc-ansible z vaulta",
+          "description": "domyslnie tylko przy zakladaniu",
+          "type": "boolean"
+        }
       ]
     },
     {
@@ -204,7 +529,9 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": []
     },
     {
@@ -214,9 +541,16 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = serwery APP + wszystkie z AD", "type": ""}
+        {
+          "name": "komputery",
+          "title": "Tylko te komputery (nazwy, przecinki)",
+          "description": "puste = serwery APP + wszystkie z AD",
+          "type": ""
+        }
       ]
     },
     {
@@ -226,11 +560,28 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "adres", "title": "Adres drukarki", "description": "puste = 10.1.2.200", "type": ""},
-        {"name": "test_wydruk", "title": "Strona testowa z M2RAPP01", "description": "", "type": "boolean"},
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "puste = 91p79r2,bvdsw02,g5l3wv2,9tyk022", "type": ""}
+        {
+          "name": "adres",
+          "title": "Adres drukarki",
+          "description": "puste = 10.1.2.200",
+          "type": ""
+        },
+        {
+          "name": "test_wydruk",
+          "title": "Strona testowa z M2RAPP01",
+          "description": "",
+          "type": "boolean"
+        },
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "puste = 91p79r2,bvdsw02,g5l3wv2,9tyk022",
+          "type": ""
+        }
       ]
     },
     {
@@ -240,11 +591,42 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "dni", "title": "Ile dni wstecz", "description": "domyslnie 7", "type": "int"},
-        {"name": "wlacz", "title": "Wlacz/napraw dziennik wydrukow", "description": "", "type": "boolean"},
-        {"name": "target", "title": "Serwer wydruku", "description": "domyslnie m2rapp01", "type": ""}
+        {
+          "name": "dni",
+          "title": "Ile dni wstecz",
+          "description": "domyslnie 7",
+          "type": "int"
+        },
+        {
+          "name": "wlacz",
+          "title": "Wlacz/napraw dziennik wydrukow",
+          "description": "",
+          "type": "boolean"
+        },
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "m2rapp01",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2srvapp20",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "oba serwery",
+              "value": "kxp_serwery"
+            }
+          ],
+          "required": true
+        }
       ]
     },
     {
@@ -254,10 +636,23 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2", "type": "", "required": true},
-        {"name": "wykonaj", "title": "Wykonaj (bez zaznaczenia = tylko diagnostyka)", "description": "", "type": "boolean"}
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2",
+          "type": "",
+          "required": true
+        },
+        {
+          "name": "wykonaj",
+          "title": "Wykonaj (bez zaznaczenia = tylko diagnostyka)",
+          "description": "",
+          "type": "boolean"
+        }
       ]
     },
     {
@@ -267,10 +662,23 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. bvdsw02", "type": "", "required": true},
-        {"name": "drukarka", "title": "Fragment nazwy kolejki", "description": "puste = wszystkie", "type": ""}
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. bvdsw02",
+          "type": "",
+          "required": true
+        },
+        {
+          "name": "drukarka",
+          "title": "Fragment nazwy kolejki",
+          "description": "puste = wszystkie",
+          "type": ""
+        }
       ]
     },
     {
@@ -280,9 +688,17 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2,9tyk022", "type": "", "required": true}
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2,9tyk022",
+          "type": "",
+          "required": true
+        }
       ]
     },
     {
@@ -292,9 +708,17 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 91p79r2", "type": "", "required": true}
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2",
+          "type": "",
+          "required": true
+        }
       ]
     },
     {
@@ -304,9 +728,34 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "target", "title": "Host Windows", "description": "np. m2srvapp20", "type": "", "required": true}
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
+            },
+            {
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
+            }
+          ]
+        }
       ]
     },
     {
@@ -316,9 +765,34 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "target", "title": "Host Windows", "description": "np. m2srvapp20", "type": "", "required": true}
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
+            },
+            {
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
+            }
+          ]
+        }
       ]
     },
     {
@@ -328,11 +802,29 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "komputery", "title": "Komputery (nazwy, przecinki)", "description": "np. 4m49nz1", "type": "", "required": true},
-        {"name": "adres", "title": "Adres IP (opcjonalnie, tylko dla 1 komputera)", "description": "gdy DNS ma jeszcze stary adres", "type": ""},
-        {"name": "gpupdate", "title": "Wykonaj gpupdate /target:computer (bez /force)", "description": "", "type": "boolean"}
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 4m49nz1",
+          "type": "",
+          "required": true
+        },
+        {
+          "name": "adres",
+          "title": "Adres IP (opcjonalnie, tylko dla 1 komputera)",
+          "description": "gdy DNS ma jeszcze stary adres",
+          "type": ""
+        },
+        {
+          "name": "gpupdate",
+          "title": "Wykonaj gpupdate /target:computer (bez /force)",
+          "description": "",
+          "type": "boolean"
+        }
       ]
     },
     {
@@ -342,7 +834,9 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": []
     },
     {
@@ -352,14 +846,60 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "wymus", "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)", "description": "", "type": "boolean"},
-        {"name": "tylko_serwery", "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)", "description": "np. zeby najpierw podniesc baze", "type": "boolean"},
-        {"name": "serwery", "title": "Tylko te serwery (np. m2rapp01)", "description": "puste = oba", "type": ""},
-        {"name": "reinstaluj", "title": "Komputery: zainstaluj ponownie, nawet gdy wersja aktualna", "description": "np. po przerwanej instalacji; serwerow nie dotyczy", "type": "boolean"},
-        {"name": "restart_po", "title": "Komputery: restart po instalacji", "description": "tylko stacje robocze, nigdy serwery", "type": "boolean"},
-        {"name": "komputery", "title": "Tylko te komputery (nazwy, przecinki)", "description": "puste = wszystkie z OU RADIOWA i WOLOSKA", "type": ""}
+        {
+          "name": "wymus",
+          "title": "Rozumiem - serwery TERAZ, takze przed 20:30 (KlinikaXP na serwerach zostanie zamknieta)",
+          "description": "",
+          "type": "boolean"
+        },
+        {
+          "name": "tylko_serwery",
+          "title": "Tylko serwery (M2RAPP01, M2SRVAPP20)",
+          "description": "np. zeby najpierw podniesc baze",
+          "type": "boolean"
+        },
+        {
+          "name": "serwery",
+          "title": "Serwery KlinikaXP",
+          "type": "enum",
+          "values": [
+            {
+              "name": "oba serwery",
+              "value": "kxp_serwery"
+            },
+            {
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "reinstaluj",
+          "title": "Komputery: zainstaluj ponownie, nawet gdy wersja aktualna",
+          "description": "np. po przerwanej instalacji; serwerow nie dotyczy",
+          "type": "boolean"
+        },
+        {
+          "name": "restart_po",
+          "title": "Komputery: restart po instalacji",
+          "description": "tylko stacje robocze, nigdy serwery",
+          "type": "boolean"
+        },
+        {
+          "name": "komputery",
+          "title": "Tylko te komputery (nazwy, przecinki)",
+          "description": "puste = wszystkie z OU RADIOWA i WOLOSKA",
+          "type": ""
+        }
       ]
     },
     {
@@ -371,10 +911,50 @@
       "environment": "default",
       "vaults": [],
       "survey_vars": [
-        {"name": "zrodlo", "title": "Zrodlo: R = QRADIOWA, W = QWOLOSKA", "description": "gdzie uprawnienia sa prawidlowe; cel = drugi QNAP", "type": "", "required": true},
-        {"name": "udzialy", "title": "Udzialy (puste = wszystkie)", "description": "Public, Dane, homes, Multimedia, Backup, M2Q", "type": ""},
-        {"name": "tryb", "title": "Tryb: Dopisz albo Zastap", "description": "Dopisz (domyslnie) tylko dodaje; Zastap = cel dokladnie jak zrodlo", "type": ""},
-        {"name": "wykonaj", "title": "Wykonaj zmiany", "description": "bez zaznaczenia tylko podglad roznic", "type": "boolean"}
+        {
+          "name": "zrodlo",
+          "title": "Wzorzec uprawnien (zrodlo)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "QRADIOWA (Radiowa) -> cel QWOLOSKA",
+              "value": "R"
+            },
+            {
+              "name": "QWOLOSKA (Woloska) -> cel QRADIOWA",
+              "value": "W"
+            }
+          ]
+        },
+        {
+          "name": "udzialy",
+          "title": "Udzialy (puste = wszystkie)",
+          "description": "Public, Dane, homes, Multimedia, Backup, M2Q",
+          "type": ""
+        },
+        {
+          "name": "tryb",
+          "title": "Tryb",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Dopisz - tylko dodaje brakujace",
+              "value": "Dopisz"
+            },
+            {
+              "name": "Zastap - cel dokladnie jak zrodlo",
+              "value": "Zastap"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "wykonaj",
+          "title": "Wykonaj zmiany",
+          "description": "bez zaznaczenia tylko podglad roznic",
+          "type": "boolean"
+        }
       ]
     },
     {
@@ -386,7 +966,12 @@
       "environment": "default",
       "vaults": [],
       "survey_vars": [
-        {"name": "podglad", "title": "Tylko podglad", "description": "bez zmian - pokazuje co bylby naprawione", "type": "boolean"}
+        {
+          "name": "podglad",
+          "title": "Tylko podglad",
+          "description": "bez zmian - pokazuje co bylby naprawione",
+          "type": "boolean"
+        }
       ]
     },
     {
@@ -396,13 +981,64 @@
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": ["vault"],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
-        {"name": "tryb", "title": "Tryb", "type": "enum", "required": true,
-         "values": [{"name": "raport (nic nie zmienia)", "value": "raport"}, {"name": "aktualizacja", "value": "aktualizacja"}]},
-        {"name": "restart", "title": "Restart wezlow, jesli potrzebny (po kolei)", "type": "boolean"},
-        {"name": "wezly", "title": "Tylko wezly (po przecinku, puste = wszystkie)", "description": "m2prox01, m2prox02, m2prox03 (= proxmox02 Woloska)", "type": ""},
-        {"name": "force_outside_window", "title": "Woloska poza oknem 20:30-06:00 (wymus)", "type": "boolean"}
+        {
+          "name": "tryb",
+          "title": "Tryb",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "raport (nic nie zmienia)",
+              "value": "raport"
+            },
+            {
+              "name": "aktualizacja",
+              "value": "aktualizacja"
+            }
+          ]
+        },
+        {
+          "name": "restart",
+          "title": "Restart wezlow, jesli potrzebny (po kolei)",
+          "type": "boolean"
+        },
+        {
+          "name": "wezly",
+          "title": "Ktore wezly (w tej kolejnosci)",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Radiowa: m2prox01 -> m2prox02",
+              "value": "m2prox01,m2prox02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "Woloska: m2prox03 (proxmox02, od 20:30)",
+              "value": "m2prox03"
+            },
+            {
+              "name": "wszystkie (Radiowa, potem Woloska)",
+              "value": "m2prox01,m2prox02,m2prox03"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "force_outside_window",
+          "title": "Woloska poza oknem 20:30-06:00 (wymus)",
+          "type": "boolean"
+        }
       ]
     }
   ],
