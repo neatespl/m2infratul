@@ -43,7 +43,7 @@
       when:
         - serwery | default(false) | bool
         - hostvars[item].kxp_lok in aut_lok
-        - not (komputery | default('', true) | trim)
+        - (komputery | default('', true) | trim | length) == 0
       changed_when: false
 
     - name: Komputery do listy
@@ -54,7 +54,7 @@
         {{ (komputery | default('', true) | lower | replace(' ', '')).split(',') | select | list
            if (komputery | default('', true) | trim)
            else (groups['ad_komputery'] | default([])) }}
-      when: (komputery | default('', true) | trim) or hostvars[item].kxp_lok in aut_lok
+      when: (komputery | default('', true) | trim | length > 0) or (hostvars[item].kxp_lok in aut_lok)
       changed_when: false
 
     - name: Cele
