@@ -22,3 +22,5 @@ kxp_min_mb: 50          # mniejszy instalator = uszkodzone pobieranie
 kxp_min_wiek_min: 60    # swiezszy = moze sie jeszcze kopiuje / synchronizuje
 kxp_okno_od: "20:30"    # od tej godziny: serwery bez "wymus", zamykanie uruchomionej KlinikaXP
 kxp_okno_do: "06:00"
+# "Zmiana autoryzacji Kliniki XP" (instalator od producenta) - plik na serwerze Semaphore, POZA repozytorium
+kxp_autoryzacja_plik: /var/tmp/m2-pliki/autoryzacja.exe

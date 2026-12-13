@@ -1,0 +1,183 @@
+# KlinikaXP - "Zmiana autoryzacji Kliniki XP" (instalator Inno Setup od producenta) na komputerach z AD.
+# Semaphore: "KlinikaXP: zmiana autoryzacji".
+# Plik instalatora lezy na serwerze Semaphore: {{ kxp_autoryzacja_plik }} (poza repozytorium - to plik licencyjny).
+# Ankieta:
+#   lokalizacja - R (Radiowa) / W (Woloska) / RW (obie)
+#   serwery     - TAK: takze serwer KlinikaXP tej lokalizacji (M2RAPP01 / M2SRVAPP20)
+#   komputery   - tylko te komputery (nazwy, przecinki); puste = wszystkie z OU lokalizacji
+#   powtorz     - TAK: instaluj ponownie takze tam, gdzie ten sam plik byl juz zainstalowany
+# Na komputerze:
+#   - uruchomiona KlinikaXP: od {{ kxp_okno_od }} zamykana, wczesniej komputer pominiety
+#   - instalator: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG
+#   - znacznik C:\ProgramData\KlinikaXP-update\autoryzacja.ok = SHA256 zainstalowanego pliku (drugi raz nie instaluje)
+# Raport: ZAINSTALOWANO / JUZ BYLO / NIE ZAINSTALOWANO (powod) / POMINIETY; zadanie na czerwono, gdy cos sie nie wgralo.
+- name: Przygotowanie - plik, godzina i komputery z AD
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Plik instalatora na serwerze Semaphore
+      ansible.builtin.stat:
+        path: "{{ kxp_autoryzacja_plik }}"
+        checksum_algorithm: sha256
+      register: _plik
+
+    - name: Brak pliku
+      ansible.builtin.fail:
+        msg: "Brak {{ kxp_autoryzacja_plik }} na serwerze Semaphore - wgraj instalator (scp) i uruchom ponownie"
+      when: not _plik.stat.exists
+
+    - name: Okno i suma pliku
+      ansible.builtin.set_fact:
+        kxp_okno: "{{ now().strftime('%H:%M') >= kxp_okno_od or now().strftime('%H:%M') < kxp_okno_do }}"
+        kxp_godzina: "{{ now().strftime('%H:%M') }}"
+        aut_sha: "{{ _plik.stat.checksum | upper }}"
+        aut_lok: "{{ (lokalizacja | default('R', true) | upper) | list }}"
+
+    - ansible.builtin.import_tasks: ../tasks/ad-komputery.yml
+
+    - name: Serwery KlinikaXP do listy (ankieta "serwery")
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: [aut_cele]
+      loop: "{{ groups['kxp_serwery'] | default([]) }}"
+      when:
+        - serwery | default(false) | bool
+        - hostvars[item].kxp_lok in aut_lok
+        - not (komputery | default('', true) | trim)
+      changed_when: false
+
+    - name: Komputery do listy
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: [aut_cele]
+      loop: >-
+        {{ (komputery | default('', true) | lower | replace(' ', '')).split(',') | select | list
+           if (komputery | default('', true) | trim)
+           else (groups['ad_komputery'] | default([])) }}
+      when: (komputery | default('', true) | trim) or hostvars[item].kxp_lok in aut_lok
+      changed_when: false
+
+    - name: Cele
+      ansible.builtin.debug:
+        msg: "Plik SHA256 {{ aut_sha }}; godzina {{ kxp_godzina }}; cele: {{ groups['aut_cele'] | default([]) | join(', ') }}"
+
+- name: Instalacja
+  hosts: aut_cele
+  gather_facts: false
+  vars:
+    aut_zabij: "{{ hostvars['localhost'].kxp_okno | bool }}"
+  tasks:
+    - name: Status poczatkowy
+      ansible.builtin.set_fact:
+        aut_status: { stan: NIE ZAINSTALOWANO, opis: "przerwane - blad, szczegoly wyzej" }
+
+    - name: Polaczenie (WinRM)
+      ansible.windows.win_ping:
+      register: _ping
+      ignore_unreachable: true
+      ignore_errors: true
+
+    - name: Niedostepny
+      ansible.builtin.set_fact:
+        aut_status: { stan: NIE ZAINSTALOWANO, opis: "niedostepny (wylaczony?): {{ _ping.msg | default('') | truncate(120) }}" }
+      when: (_ping.unreachable | default(false)) or (_ping.failed | default(false))
+
+    - name: Koniec dla niedostepnego
+      ansible.builtin.meta: end_host
+      when: (_ping.unreachable | default(false)) or (_ping.failed | default(false))
+
+    - name: Sprawdzenie (znacznik, KlinikaXP uruchomiona?)
+      ansible.windows.win_powershell:
+        parameters:
+          AppDir: "{{ kxp_appdir }}"
+          Sha: "{{ hostvars['localhost'].aut_sha }}"
+          Zabij: "{{ aut_zabij | bool }}"
+          Powtorz: "{{ powtorz | default(false) | bool }}"
+          Okno: "{{ kxp_okno_od }}"
+        script: |
+          param([string]$AppDir, [string]$Sha, [object]$Zabij, [object]$Powtorz, [string]$Okno)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $Zabij = "$Zabij" -match '^(true|1|yes)$'; $Powtorz = "$Powtorz" -match '^(true|1|yes)$'
+          $znacznik = 'C:\ProgramData\KlinikaXP-update\autoryzacja.ok'
+          $r = @{ dalej = $false; stan = 'NIE ZAINSTALOWANO'; opis = '' }
+          if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'bin\klinika.exe'))) { $r.stan = 'POMINIETY'; $r.opis = "brak KlinikaXP ($AppDir)"; $Ansible.Result = $r; return }
+          if (-not $Powtorz -and (Test-Path -LiteralPath $znacznik) -and ((Get-Content -LiteralPath $znacznik -Raw) -match $Sha)) {
+            $r.stan = 'JUZ BYLO'; $r.opis = "zainstalowano " + (Get-Item -LiteralPath $znacznik).LastWriteTime.ToString('yyyy-MM-dd HH:mm'); $Ansible.Result = $r; return }
+          $proc = @(Get-Process | Where-Object { $_.Path -like "$AppDir\*" })
+          if ($proc) {
+            if (-not $Zabij) { $r.stan = 'POMINIETY'; $r.opis = "KlinikaXP uruchomiona ($($proc.Count) proc.) - przed $Okno nie zamykam"; $Ansible.Result = $r; return }
+            $proc | Stop-Process -Force; Start-Sleep -Seconds 5
+            $r.opis = "zamknieto uruchomiona KlinikaXP ($($proc.Count) proc.); "; $Ansible.Changed = $true }
+          $r.dalej = $true
+          $Ansible.Result = $r
+      register: _spr
+
+    - name: Wynik sprawdzenia
+      ansible.builtin.set_fact:
+        aut_status: { stan: "{{ _spr.result.stan }}", opis: "{{ _spr.result.opis }}" }
+      when: not _spr.result.dalej
+
+    - name: Koniec (pominiety / juz bylo)
+      ansible.builtin.meta: end_host
+      when: not _spr.result.dalej
+
+    - name: Kopia instalatora na komputer
+      ansible.windows.win_copy:
+        src: "{{ kxp_autoryzacja_plik }}"
+        dest: 'C:\ProgramData\KlinikaXP-update\autoryzacja.exe'
+
+    - name: Instalacja (cicha)
+      ansible.windows.win_powershell:
+        parameters:
+          Sha: "{{ hostvars['localhost'].aut_sha }}"
+          Opis: "{{ _spr.result.opis }}"
+        script: |
+          param([string]$Sha, [string]$Opis, [int]$TimeoutMin = 10)
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\ProgramData\KlinikaXP-update'; $exe = "$dir\autoryzacja.exe"
+          $r = @{ stan = 'NIE ZAINSTALOWANO'; opis = $Opis }
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $Sha) { $r.opis += 'plik uszkodzony przy kopiowaniu (SHA256)'; $Ansible.Result = $r; return }
+          $log = "$dir\autoryzacja-$(Get-Date -Format yyyyMMdd-HHmmss).log"
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/LOG=`"$log`"" -PassThru
+          if (-not $p.WaitForExit($TimeoutMin * 60000)) { try { $p.Kill() } catch {}; $r.opis += "instalator nie skonczyl w $TimeoutMin min (czeka na okno?) - przerwany"; $Ansible.Result = $r; return }
+          $kod = $p.ExitCode
+          $ost = if (Test-Path -LiteralPath $log) { (Get-Content -LiteralPath $log -Tail 3) -join ' | ' } else { 'brak logu' }
+          if ($kod -eq 0) {
+            Set-Content -LiteralPath "$dir\autoryzacja.ok" -Value "$Sha $(Get-Date -Format s)" -Encoding ASCII
+            $r.stan = 'ZAINSTALOWANO'; $r.opis += "kod 0"; $Ansible.Changed = $true }
+          else { $r.opis += "kod $kod; log: $ost" }
+          $r.log = $log
+          $Ansible.Result = $r
+      register: _inst
+
+    - name: Wynik instalacji
+      ansible.builtin.set_fact:
+        aut_status: { stan: "{{ _inst.result.stan }}", opis: "{{ _inst.result.opis | truncate(220) }}" }
+
+- name: Raport
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Wyniki
+      ansible.builtin.set_fact:
+        _wyn: "{{ _wyn | default([]) + [{'host': item, 's': hostvars[item].aut_status | default({'stan': 'NIE ZAINSTALOWANO', 'opis': 'brak wyniku'})}] }}"
+      loop: "{{ groups['aut_cele'] | default([]) }}"
+
+    - name: Raport (plik SHA256 {{ aut_sha }})
+      ansible.builtin.debug:
+        msg: "{{ _txt.split('\n') }}"
+      vars:
+        _txt: |-
+          {% for stan in ['ZAINSTALOWANO', 'JUZ BYLO', 'NIE ZAINSTALOWANO', 'POMINIETY'] %}
+          {% set rows = _wyn | default([]) | selectattr('s.stan', 'eq', stan) | list %}
+          === {{ stan }}: {{ rows | length }}
+          {% for r in rows | sort(attribute='host') %}
+            {{ '%-16s %s' | format(r.host, r.s.opis) }}
+          {% endfor %}
+          {% endfor %}
+
+    - name: Nie wszystko sie wgralo
+      ansible.builtin.fail:
+        msg: "NIE ZAINSTALOWANO: {{ _wyn | default([]) | selectattr('s.stan', 'eq', 'NIE ZAINSTALOWANO') | map(attribute='host') | join(', ') }}"
+      when: _wyn | default([]) | selectattr('s.stan', 'eq', 'NIE ZAINSTALOWANO') | list | length > 0

@@ -1017,6 +1017,80 @@
       ]
     },
     {
+      "name": "KlinikaXP: zmiana autoryzacji",
+      "playbook": "playbooks/klinikaxp-autoryzacja.yml",
+      "description": "Instalator 'Zmiana autoryzacji Kliniki XP' (plik /var/tmp/m2-pliki/autoryzacja.exe na serwerze Semaphore) na komputerach lokalizacji. Od 20:30 zamyka uruchomiona KlinikaXP, wczesniej taki komputer pomija. Raport: ZAINSTALOWANO / JUZ BYLO / NIE ZAINSTALOWANO / POMINIETY.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "lokalizacja",
+          "title": "Lokalizacja",
+          "description": "",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Radiowa",
+              "value": "R"
+            },
+            {
+              "name": "Woloska",
+              "value": "W"
+            },
+            {
+              "name": "Radiowa i Woloska",
+              "value": "RW"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "serwery",
+          "title": "Takze serwer KlinikaXP lokalizacji (M2RAPP01 / M2SRVAPP20)",
+          "description": "",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "powtorz",
+          "title": "Instaluj ponownie takze tam, gdzie ten plik juz byl zainstalowany",
+          "description": "",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "komputery",
+          "title": "Tylko te komputery (nazwy, przecinki)",
+          "description": "puste = wszystkie z wybranej lokalizacji",
+          "type": ""
+        }
+      ]
+    },
+    {
       "name": "QNAP: wyrownaj uprawnienia",
       "playbook": "playbooks/qnap-uprawnienia.yml",
       "description": "Kopiuje uprawnienia udzialow (smb.conf + ACL, m.in. Public\\KlinikaXP i Multimedia\\Media) z QNAP-a zrodlowego na drugi. Bez 'wykonaj' tylko podglad. Tryb Dopisz niczego nie odbiera, dostepu dla guest nie kopiuje. Kopia na celu: .m2-kopia-uprawnien-<data>.",
