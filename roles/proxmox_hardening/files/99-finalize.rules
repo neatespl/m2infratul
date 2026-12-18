@@ -1,0 +1,3 @@
+## Ansible managed (proxmox_hardening)
+# STIG: konfiguracja audytu niezmienna (-e 2) - MUSI byc ostatnia; zmiana regul po restarcie
+-e 2

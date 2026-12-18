@@ -1327,6 +1327,31 @@
           "required": true
         }
       ]
+    },
+    {
+      "name": "Proxmox: utwardzanie",
+      "playbook": "playbooks/proxmox-hardening.yml",
+      "description": "CIS/STIG na wezlach PVE i PBS (jak w domu). raport = nic nie zmienia, pokazuje odstepstwa. Bez restartow - podsumowanie mowi, czy restart potrzebny. Woloska: wdrozenie tylko 20:30-06:00. Root: klucz + haslo.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {"name": "tryb", "title": "Tryb", "type": "enum", "required": true,
+         "values": [{"name": "raport (nic nie zmienia)", "value": "raport"}, {"name": "wdrozenie", "value": "wdrozenie"}]},
+        {"name": "wezel_m2prox01", "title": "m2prox01 (Radiowa, klaster)", "type": "enum", "required": true,
+         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
+        {"name": "wezel_m2prox02", "title": "m2prox02 (Radiowa, klaster)", "type": "enum", "required": true,
+         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
+        {"name": "wezel_m2pbs01", "title": "m2pbs01 (Radiowa, PBS + qdevice)", "type": "enum", "required": true,
+         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
+        {"name": "wezel_m2prox03", "title": "m2prox03 / proxmox02 (Woloska, wdrozenie od 20:30)", "type": "enum", "required": true,
+         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
+        {"name": "wezel_m2pbs02", "title": "m2pbs02 (Woloska, wdrozenie od 20:30)", "type": "enum", "required": true,
+         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]}
+      ]
     }
   ],
   "schedules": [

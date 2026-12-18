@@ -1,0 +1,436 @@
+# Utwardzanie wezla Proxmox. ph_raport=true: nic nie zmienia, pokazuje roznice (zadania "changed" = odstepstwa).
+- name: Odczyty (nic nie zmieniaja)
+  check_mode: false
+  block:
+    - name: Algorytmy KEX znane sshd
+      ansible.builtin.command: ssh -Q kex
+      register: _ph_kex
+      changed_when: false
+    - name: Plik linii jadra systemd-boot (/etc/kernel/cmdline)
+      ansible.builtin.stat:
+        path: /etc/kernel/cmdline
+      register: _ph_kcmd
+    - name: proxmox-boot-tool zarzadza ESP?
+      ansible.builtin.stat:
+        path: /etc/kernel/proxmox-boot-uuids
+      register: _ph_pbt
+    - name: Linia jadra - plik zrodlowy
+      ansible.builtin.slurp:
+        src: "{{ '/etc/kernel/cmdline' if _ph_kcmd.stat.exists else '/etc/default/grub' }}"
+      register: _ph_cmdsrc
+    - name: Wygasanie hasel kont wyjetych
+      ansible.builtin.shell: |
+        for u in {{ ph_password_aging_exempt | join(' ') }}; do
+          id "$u" >/dev/null 2>&1 || continue
+          echo "$u $(chage -l "$u" | awk -F: '/^Maximum/ {gsub(/ /,"",$2); print $2}')"
+        done
+      args: { executable: /bin/bash }
+      register: _ph_aging
+      changed_when: false
+    - name: Uslugi systemd
+      ansible.builtin.service_facts:
+    - name: Typ serwera (PVE / PBS)
+      ansible.builtin.stat:
+        path: /usr/sbin/proxmox-backup-manager
+      register: _ph_pbs
+    - name: Zainstalowane pakiety
+      ansible.builtin.package_facts:
+
+- name: Fakty pomocnicze
+  ansible.builtin.set_fact:
+    _ph_typ: "{{ 'pbs' if _ph_pbs.stat.exists else 'pve' }}"
+    # w trybie raport zadania konfigurujace brakujacy pakiet sa pomijane (instalacja jest tylko symulowana)
+    _ph_has: >-
+      {% set d = {} %}{% for p in ['auditd', 'fail2ban', 'acct', 'apparmor'] %}{% set _ = d.update({p: (p in ansible_facts.packages) or not (ph_raport | bool)}) %}{% endfor %}{{ d }}
+    _ph_kex_supported: "{{ _ph_kex.stdout_lines }}"
+    _ph_cmd_now: >-
+      {{ (_ph_cmdsrc.content | b64decode | trim) if _ph_kcmd.stat.exists else
+         ((_ph_cmdsrc.content | b64decode | regex_search('(?m)^GRUB_CMDLINE_LINUX_DEFAULT="([^"]*)"', '\1')) or ['']) | first }}
+
+- name: Docelowa linia jadra
+  ansible.builtin.set_fact:
+    _ph_cmd_new: >-
+      {{ ((_ph_cmd_now.split() | reject('in', ph_kernel_params_absent) | list)
+          + (ph_kernel_params_present | reject('in', _ph_cmd_now.split()) | list)) | join(' ') }}
+
+- name: Utwardzanie
+  check_mode: "{{ ph_raport | bool }}"
+  block:
+    # ---------------------------------------------------------------- pakiety
+    - name: Pakiety wymagane
+      ansible.builtin.apt:
+        name: "{{ ph_packages_present
+                  | difference([] if ph_fail2ban else ['fail2ban', 'python3-systemd'])
+                  | difference([] if ph_auditd else ['auditd', 'audispd-plugins'])
+                  | difference([] if ph_process_accounting else ['acct']) }}"
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      environment: { DEBIAN_FRONTEND: noninteractive, NEEDRESTART_SUSPEND: "1" }
+    - name: Pakiety zbedne (AIDE, stare uslugi)
+      ansible.builtin.apt:
+        name: "{{ ph_packages_absent }}"
+        state: absent
+        purge: true
+      environment: { DEBIAN_FRONTEND: noninteractive, NEEDRESTART_SUSPEND: "1" }
+
+    # ---------------------------------------------------------------- jadro i moduly
+    - name: Moduly jadra wylaczone (systemy plikow, protokoly)
+      ansible.builtin.template:
+        src: cis-disable-modules.conf.j2
+        dest: /etc/modprobe.d/cis-disable-modules.conf
+        mode: "0644"
+    - name: Pamieci USB / FireWire
+      ansible.builtin.copy:
+        src: disable-storage.conf
+        dest: /etc/modprobe.d/disable-storage.conf
+        mode: "0644"
+      when: ph_usb_storage_block | bool
+    - name: Pamieci USB / FireWire - bez blokady
+      ansible.builtin.file:
+        path: /etc/modprobe.d/disable-storage.conf
+        state: absent
+      when: not (ph_usb_storage_block | bool)
+    - name: sysctl
+      ansible.builtin.template:
+        src: sysctl-cis.conf.j2
+        dest: /etc/sysctl.d/99-cis-hardening.conf
+        mode: "0644"
+      notify: ph sysctl
+    - name: sysctl - stary plik PegaProx
+      ansible.builtin.file:
+        path: /etc/sysctl.d/99-pegaprox-hardening.conf
+        state: absent
+      notify: ph sysctl
+    - name: Linia jadra systemd-boot (/etc/kernel/cmdline)
+      ansible.builtin.copy:
+        content: "{{ _ph_cmd_new }}\n"
+        dest: /etc/kernel/cmdline
+        mode: "0644"
+      when: _ph_kcmd.stat.exists
+      notify: ph bootloader
+    - name: Linia jadra GRUB
+      ansible.builtin.lineinfile:
+        path: /etc/default/grub
+        regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+        line: 'GRUB_CMDLINE_LINUX_DEFAULT="{{ _ph_cmd_new }}"'
+      when: not _ph_kcmd.stat.exists
+      notify: ph bootloader
+    - name: Zrzuty pamieci wylaczone (systemd)
+      ansible.builtin.copy:
+        src: disable-coredump.conf
+        dest: /etc/systemd/coredump.conf.d/disable-coredump.conf
+        mode: "0644"
+    - name: /dev/shm z noexec,nosuid,nodev
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^\S+\s+/dev/shm\s'
+        line: 'tmpfs /dev/shm tmpfs defaults,nodev,nosuid,noexec 0 0'
+      notify: ph shm
+
+    # ---------------------------------------------------------------- SSH
+    - name: SSH - plik utwardzenia (sshd_config.d)
+      ansible.builtin.template:
+        src: sshd-cis.conf.j2
+        dest: /etc/ssh/sshd_config.d/00-cis-hardening.conf
+        mode: "0600"
+        validate: /usr/sbin/sshd -t -f %s
+      when: ph_ssh | bool
+      notify: ph sshd
+    - name: SSH - te same opcje usuniete z sshd_config (zeby nie mylily)
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^\s*(PermitRootLogin|PasswordAuthentication|PubkeyAuthentication|MaxAuthTries|X11Forwarding|ClientAliveInterval|ClientAliveCountMax|LoginGraceTime|PermitEmptyPasswords|Ciphers|MACs|KexAlgorithms|GSSAPIAuthentication|HostbasedAuthentication|IgnoreRhosts|PermitUserEnvironment|Banner)\s'
+        state: absent
+        validate: /usr/sbin/sshd -t -f %s
+      when: ph_ssh | bool
+      notify: ph sshd
+    - name: SSH - komentarze PegaProx w sshd_config
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^# CIS SSH .*(PegaProx|pegaprox)'
+        state: absent
+      when: ph_ssh | bool
+    - name: SSH - uprawnienia sshd_config
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: "0600"
+    - name: SSH - klucze prywatne hosta
+      ansible.builtin.find:
+        paths: /etc/ssh
+        patterns: "ssh_host_*_key"
+      check_mode: false
+      register: _ph_hostkeys
+    - name: SSH - uprawnienia kluczy hosta
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ _ph_hostkeys.files }}"
+      loop_control: { label: "{{ item.path }}" }
+    - name: Baner logowania SSH (/etc/issue.net)
+      ansible.builtin.copy:
+        content: "{{ ph_banner }}"
+        dest: /etc/issue.net
+        mode: "0644"
+
+    # ---------------------------------------------------------------- PAM, konta, hasla
+    - name: PAM - wadliwa linia PegaProx (pam_succeed_if bez skutku)
+      ansible.builtin.lineinfile:
+        path: "/etc/pam.d/{{ item }}"
+        regexp: 'pegaprox: service-user faillock exempt'
+        state: absent
+      loop: [common-auth, common-account]
+      when: ph_pam | bool
+    - name: PAM - plik faillock PegaProx (modul nie byl w stosie)
+      ansible.builtin.file:
+        path: /etc/security/faillock.conf.d/cis-faillock.conf
+        state: absent
+      when: ph_pam | bool
+    - name: PAM - bez pustych hasel (nullok)
+      ansible.builtin.replace:
+        path: "/etc/pam.d/{{ item }}"
+        regexp: '[ \t]nullok(?=[ \t]|$)'
+        replace: ''
+      loop: [common-auth, common-password, common-account, common-session]
+      when: ph_pam | bool
+    - name: PAM - jakosc hasel (pam_pwquality przed pam_unix)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-password
+        regexp: '^password\s+\S+\s+pam_pwquality\.so'
+        line: 'password    requisite    pam_pwquality.so retry=3'
+        insertbefore: '^password\s+.*pam_unix\.so'
+      when: ph_pam | bool
+    - name: PAM - historia hasel (pam_pwhistory przed pam_unix)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-password
+        regexp: '^password\s+\S+\s+pam_pwhistory\.so'
+        line: 'password    required    pam_pwhistory.so remember={{ ph_pw_remember }}'
+        insertbefore: '^password\s+.*pam_unix\.so'
+      when: ph_pam | bool
+    - name: Jakosc hasel - pwquality.conf
+      ansible.builtin.template:
+        src: pwquality.conf.j2
+        dest: /etc/security/pwquality.conf
+        mode: "0644"
+      when: ph_pam | bool
+    - name: login.defs - wygasanie, umask, rundy hash
+      ansible.builtin.lineinfile:
+        path: /etc/login.defs
+        regexp: '^{{ item.k }}\s'
+        line: '{{ item.k }}   {{ item.v }}'
+      loop:
+        - { k: PASS_MAX_DAYS, v: "{{ ph_pass_max_days }}" }
+        - { k: PASS_MIN_DAYS, v: "{{ ph_pass_min_days }}" }
+        - { k: PASS_WARN_AGE, v: "{{ ph_pass_warn_age }}" }
+        - { k: UMASK, v: "{{ ph_umask }}" }
+        - { k: SHA_CRYPT_MIN_ROUNDS, v: 5000 }
+        - { k: SHA_CRYPT_MAX_ROUNDS, v: 500000 }
+      loop_control: { label: "{{ item.k }}" }
+    - name: Konta, ktorym haslo nie wygasa
+      ansible.builtin.command: chage -M -1 -m 0 {{ item.split()[0] }}
+      loop: "{{ _ph_aging.stdout_lines | reject('match', '^\\S+ -1$') | list }}"
+      loop_control: { label: "{{ item.split()[0] }}" }
+    - name: umask w /etc/profile
+      ansible.builtin.lineinfile:
+        path: /etc/profile
+        regexp: '^umask\s'
+        line: 'umask {{ ph_umask }}'
+    - name: Wylogowanie bezczynnej powloki (TMOUT)
+      ansible.builtin.copy:
+        src: cis-timeout.sh
+        dest: /etc/profile.d/cis-timeout.sh
+        mode: "0644"
+    - name: limits.conf - bez zrzutow, limit sesji
+      ansible.builtin.lineinfile:
+        path: /etc/security/limits.conf
+        regexp: '^{{ item.re }}'
+        line: '{{ item.line }}'
+      loop:
+        - { re: '\*\s+hard\s+core\s', line: '* hard core 0' }
+        - { re: '\*\s+hard\s+maxlogins\s', line: '* hard maxlogins {{ ph_maxlogins }}' }
+        - { re: 'root\s+hard\s+maxlogins\s', line: 'root hard maxlogins -1' }
+      loop_control: { label: "{{ item.line }}" }
+    - name: Uprawnienia plikow kont
+      ansible.builtin.file:
+        path: "{{ item.p }}"
+        owner: root
+        group: "{{ item.g }}"
+        mode: "{{ item.m }}"
+      loop:
+        - { p: /etc/passwd, g: root, m: "0644" }
+        - { p: /etc/group, g: root, m: "0644" }
+        - { p: /etc/shadow, g: shadow, m: "0640" }
+        - { p: /etc/gshadow, g: shadow, m: "0640" }
+      loop_control: { label: "{{ item.p }}" }
+
+    # ---------------------------------------------------------------- cron
+    - name: cron - katalogi i crontab tylko root
+      ansible.builtin.file:
+        path: "{{ item }}"
+        owner: root
+        group: root
+        mode: "0700"
+      loop: [/etc/crontab, /etc/cron.d, /etc/cron.daily, /etc/cron.hourly, /etc/cron.weekly, /etc/cron.monthly]
+    - name: cron/at - lista dozwolonych (root)
+      ansible.builtin.copy:
+        content: "root\n"
+        dest: "{{ item }}"
+        owner: root
+        group: root
+        mode: "0640"
+      loop: [/etc/cron.allow, /etc/at.allow]
+    - name: cron/at - bez list zabronionych
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: [/etc/cron.deny, /etc/at.deny]
+
+    # ---------------------------------------------------------------- logi, audyt, rozliczanie
+    - name: journald - limit rozmiaru
+      ansible.builtin.template:
+        src: journald.conf.j2
+        dest: /etc/systemd/journald.conf.d/99-cis-hardening.conf
+        mode: "0644"
+      notify: ph journald
+    - name: auditd - rotacja logow
+      ansible.builtin.lineinfile:
+        path: /etc/audit/auditd.conf
+        regexp: '^#?\s*{{ item.k }}\s*='
+        line: '{{ item.k }} = {{ item.v }}'
+      loop:
+        - { k: max_log_file, v: 50 }
+        - { k: num_logs, v: 10 }
+        - { k: max_log_file_action, v: ROTATE }
+      loop_control: { label: "{{ item.k }}" }
+      when: (ph_auditd | bool) and _ph_has.auditd
+      notify: ph auditd reload
+    - name: auditd - reguly STIG
+      ansible.builtin.template:
+        src: 50-stig-extended.rules.j2
+        dest: /etc/audit/rules.d/50-stig-extended.rules
+        mode: "0640"
+      when: (ph_auditd | bool) and _ph_has.auditd
+      notify: ph audit rules
+    - name: auditd - konfiguracja niezmienna (-e 2)
+      ansible.builtin.copy:
+        src: 99-finalize.rules
+        dest: /etc/audit/rules.d/99-finalize.rules
+        mode: "0640"
+      when: (ph_auditd | bool) and (ph_audit_immutable | bool) and _ph_has.auditd
+      notify: ph audit rules
+    - name: auditd - wlaczony
+      ansible.builtin.systemd_service:
+        name: auditd
+        enabled: true
+        state: started
+      when: (ph_auditd | bool) and _ph_has.auditd
+    - name: Rozliczanie procesow (acct) - wlaczone
+      ansible.builtin.systemd_service:
+        name: acct
+        enabled: true
+        state: started
+      when: (ph_process_accounting | bool) and _ph_has.acct
+    - name: Rozliczanie procesow - rotacja
+      ansible.builtin.template:
+        src: acct-logrotate.j2
+        dest: /etc/logrotate.d/cis-acct
+        mode: "0644"
+      when: (ph_process_accounting | bool) and _ph_has.acct
+    - name: Rozliczanie procesow - stara rotacja PegaProx
+      ansible.builtin.file:
+        path: /etc/logrotate.d/pegaprox-acct
+        state: absent
+
+    # ---------------------------------------------------------------- uslugi
+    - name: AppArmor wlaczony
+      ansible.builtin.systemd_service:
+        name: apparmor
+        enabled: true
+        state: started
+      when: _ph_has.apparmor
+    - name: Zbedne uslugi wylaczone
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: false
+        state: stopped
+      loop: "{{ ph_disable_services | select('in', ansible_facts.services | map('regex_replace', '\\.service$', '') | list) | list }}"
+
+    # ---------------------------------------------------------------- fail2ban
+    - name: fail2ban - filtr panelu Proxmox (PVE 8006 / PBS 8007)
+      ansible.builtin.copy:
+        src: "{{ 'fail2ban-proxmox-filter.conf' if _ph_typ == 'pve' else 'fail2ban-proxmox-backup-filter.conf' }}"
+        dest: "/etc/fail2ban/filter.d/{{ 'proxmox' if _ph_typ == 'pve' else 'proxmox-backup' }}.conf"
+        mode: "0644"
+      when: (ph_fail2ban | bool) and _ph_has.fail2ban
+      notify: ph fail2ban
+    - name: fail2ban - jail sshd + proxmox
+      ansible.builtin.template:
+        src: fail2ban-jail.conf.j2
+        dest: /etc/fail2ban/jail.d/cis-pve.conf
+        mode: "0644"
+      when: (ph_fail2ban | bool) and _ph_has.fail2ban
+      notify: ph fail2ban
+    - name: fail2ban - wyjatki (sieci zarzadzajace)
+      ansible.builtin.template:
+        src: fail2ban-ignoreip.local.j2
+        dest: /etc/fail2ban/jail.d/zz-wyjatki.local
+        mode: "0644"
+      when: (ph_fail2ban | bool) and _ph_has.fail2ban
+      notify: ph fail2ban
+    - name: fail2ban - stary jail PegaProx
+      ansible.builtin.file:
+        path: /etc/fail2ban/jail.d/pegaprox-pve.conf
+        state: absent
+      notify: ph fail2ban
+    - name: fail2ban - wlaczony
+      ansible.builtin.systemd_service:
+        name: fail2ban
+        enabled: true
+        state: started
+      when: (ph_fail2ban | bool) and _ph_has.fail2ban
+
+    # ---------------------------------------------------------------- kompilatory
+    - name: Kompilatory - wyszukanie
+      ansible.builtin.find:
+        paths: /usr/bin
+        patterns: ["gcc*", "g++*", "cc", "c++", "make", "x86_64-linux-gnu-gcc*", "x86_64-linux-gnu-g++*"]
+        file_type: file
+      check_mode: false
+      register: _ph_cc
+      when: ph_restrict_compilers | bool
+    - name: Kompilatory - tylko root (0750)
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        mode: "0750"
+      loop: "{{ (_ph_cc.files | default([])) | rejectattr('mode', 'equalto', '0750') | list }}"
+      loop_control: { label: "{{ item.path }}" }
+      when: ph_restrict_compilers | bool
+
+- name: Zastosuj zmiany (handlery)
+  ansible.builtin.meta: flush_handlers
+
+- name: Stan po przebiegu
+  ansible.builtin.shell: |
+    echo "linia jadra (plik):   {{ _ph_cmd_new }}"
+    for p in {{ (ph_kernel_params_present + ph_kernel_params_absent) | join(' ') }}; do
+      want=1; case " {{ ph_kernel_params_absent | join(' ') }} " in *" $p "*) want=0;; esac
+      have=0; grep -qw -- "$p" /proc/cmdline && have=1
+      [ "$want" = "$have" ] || echo "RESTART WYMAGANY: $p (dzialajace jadro: $([ $have = 1 ] && echo jest || echo brak))"
+    done
+    echo "audyt: $(auditctl -s 2>/dev/null | awk '/^enabled/ {print "enabled=" $2}') reguly=$(auditctl -l 2>/dev/null | wc -l)"
+    command -v fail2ban-client >/dev/null && echo "fail2ban: $(fail2ban-client status 2>/dev/null | awk -F: '/Jail list/ {print $2}' | xargs)" \
+      && for j in sshd {{ 'proxmox' if _ph_typ == 'pve' else 'proxmox-backup' }}; do echo "  $j zbanowane: $(fail2ban-client status $j 2>/dev/null | awk '/Currently banned/ {print $NF}')"; done
+    echo "sshd: $(sshd -T 2>/dev/null | grep -E '^(permitrootlogin|maxauthtries|passwordauthentication) ' | xargs)"
+    echo "kopie PegaProx w /etc/pam.d: $(ls /etc/pam.d | grep -cE 'bak|pegaprox')"
+  args: { executable: /bin/bash }
+  check_mode: false
+  changed_when: false
+  register: _ph_stan
+
+- name: Podsumowanie
+  ansible.builtin.debug:
+    msg: "{{ _ph_stan.stdout_lines }}"

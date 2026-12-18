@@ -1,0 +1,4 @@
+# Proxmox Backup Server (m2pbs01 Radiowa + qdevice klastra, m2pbs02 Woloska)
+# Utwardzanie (roles/proxmox_hardening): te same wyjatki fail2ban co wezly PVE - PVE laczy sie na 8007.
+ph_fail2ban_ignoreip: [127.0.0.1/8, "::1", 10.1.1.0/24, 10.2.1.0/24, 10.10.11.0/24, 10.11.11.0/24, 100.125.190.89]
+ph_journald_max_use: 4G

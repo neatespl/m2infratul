@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+# Utwardzenie SSH (CIS 5.1.x). Plik z sshd_config.d jest czytany przez Include na poczatku
+# sshd_config, a sshd bierze PIERWSZA wartosc - te ustawienia wygrywaja z reszta pliku.
+{% if ph_ssh_permit_root_login %}
+PermitRootLogin {{ ph_ssh_permit_root_login }}
+{% endif %}
+PubkeyAuthentication {{ ph_ssh_pubkey_authentication }}
+PasswordAuthentication {{ ph_ssh_password_authentication }}
+MaxAuthTries {{ ph_ssh_max_auth_tries }}
+X11Forwarding no
+ClientAliveInterval {{ ph_ssh_client_alive_interval }}
+ClientAliveCountMax {{ ph_ssh_client_alive_count_max }}
+LoginGraceTime {{ ph_ssh_login_grace_time }}
+PermitEmptyPasswords no
+Ciphers {{ ph_ssh_ciphers }}
+MACs {{ ph_ssh_macs }}
+KexAlgorithms {{ ((ph_ssh_kex_pq_candidates | select('in', _ph_kex_supported) | list) + ph_ssh_kex_base) | unique | join(',') }}
+GSSAPIAuthentication no
+HostbasedAuthentication no
+IgnoreRhosts yes
+PermitUserEnvironment no
+Banner /etc/issue.net

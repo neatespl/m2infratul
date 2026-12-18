@@ -1,0 +1,5 @@
+# {{ ansible_managed }} - CIS 1.1.1 / 3.2: nieuzywane moduly jadra
+{% for m in ph_modules_blacklist %}
+install {{ m }} /bin/false
+blacklist {{ m }}
+{% endfor %}

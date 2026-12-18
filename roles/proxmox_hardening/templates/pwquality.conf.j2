@@ -1,0 +1,4 @@
+# {{ ansible_managed }} - Lynis AUTH-9262: jakosc hasel
+{% for k, v in ph_pwquality.items() %}
+{{ k }} = {{ v }}
+{% endfor %}

@@ -1,0 +1,33 @@
+# Utwardzanie wezlow Proxmox VE i Proxmox Backup Server (CIS/STIG) - Semaphore: "Proxmox: utwardzanie".
+# Ankieta: tryb = raport (NIC NIE ZMIENIA: pokazuje odstepstwa od stanu docelowego) | wdrozenie;
+#          wezel_<nazwa> = TAK/NIE; wezly = lista po przecinku (harmonogramy; puste = grupy proxmox + pbs).
+# Bez restartow: zmiany linii jadra (audit=1, init_on_alloc...) i regul audytu (-e 2) dzialaja po
+# najblizszym restarcie wezla - podsumowanie pokazuje "RESTART WYMAGANY".
+# Po jednym wezle (serial 1): blad zatrzymuje kolejne. Woloska (m2w): wdrozenie tylko 20:30-06:00.
+# SSH: root loguje sie kluczem ORAZ haslem (ph_ssh_*); fail2ban z wyjatkami sieci zarzadzajacych.
+- name: Utwardzanie Proxmox
+  hosts: "{{ (wezly | default('', true) | string | trim) | ternary((wezly | default('') | string).split(',') | map('trim') | join(':'), 'proxmox:pbs') }}"
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Tylko wezly Proxmox
+      ansible.builtin.assert:
+        that: inventory_hostname in (groups['proxmox'] + groups.get('pbs', []))
+        fail_msg: "{{ inventory_hostname }} nie jest w grupie proxmox ani pbs"
+    - name: Wezel pominiety w ankiecie (wezel_<nazwa> = NIE)
+      ansible.builtin.meta: end_host
+      when: (lookup('ansible.builtin.vars', 'wezel_' + inventory_hostname, default='true') | string | lower) in ['false', 'nie', 'no', '0']
+    - name: Tryb
+      ansible.builtin.assert:
+        that: (tryb | default('raport', true)) in ['raport', 'wdrozenie']
+        fail_msg: "tryb: raport albo wdrozenie"
+    - name: Tryb jako zmienna roli
+      ansible.builtin.set_fact:
+        ph_raport: "{{ (tryb | default('raport', true)) == 'raport' }}"
+    - name: Okno serwisowe (Woloska 20:30-06:00) - tylko przy wdrozeniu
+      ansible.builtin.include_tasks: ../tasks/maintenance-window.yml
+      when: not (ph_raport | bool)
+  roles:
+    - proxmox_hardening

@@ -22,5 +22,5 @@ Semaphore pobiera to repo (gałąź `main`) przed każdym zadaniem — zmiany wp
 - Zmienna `target` (extra vars) zawęża dowolny playbook do hosta/grupy.
 
 ## Odtworzenie po awarii
-Hasło vault, klucze i `config.json` Semaphore: `C:\Users\neates\_kredki\nansible01-semaphore.txt`.
+Hasło vault, klucze i `config.json` Semaphore: `H:\_kredki\HOME\nansible01-semaphore.txt`.
 Nowa VM → Semaphore + PostgreSQL → `config.json` (ten sam `access_key_encryption`) → projekt, klucze, repo → gotowe.

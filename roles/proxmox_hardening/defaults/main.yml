@@ -1,0 +1,85 @@
+# Utwardzanie wezlow Proxmox (CIS/STIG/Lynis) - stan docelowy uzgodniony 2026-12-18
+# (to, co PegaProx wdrozyl na nprox01-03, po korektach uzytkownika). Kazda kontrola ma przelacznik.
+#
+# Swiadomie POMINIETE (decyzje uzytkownika / powody):
+#   - AIDE (file_integrity, aide_audit_protect): czytal ~1 TB na nprox01 - usuwamy pakiet
+#   - init_on_free=1: koszt wydajnosci - usuwamy z linii jadra
+#   - pam_faillock: PegaProx tylko pisal plik konfiguracyjny, modul nie byl w stosie PAM;
+#     jego linia pam_succeed_if mial blad skladni - rola ja usuwa
+#   - inactive_accounts (useradd INACTIVE=35): nie byl wdrozony
+#   - /etc/issue: nadpisuje go pvebanner przy starcie - pilnujemy tylko /etc/issue.net (baner SSH)
+
+# raport = nic nie zmienia (check + diff); wdrozenie = zmienia
+ph_raport: true
+
+# --- SSH ---
+ph_ssh: true
+ph_ssh_permit_root_login: "yes"        # root: klucz ORAZ haslo (wymog uzytkownika 2026-12-18, PVE root@pam)
+ph_ssh_password_authentication: "yes"  # logowanie haslem wlaczone na kazdym wezle
+ph_ssh_pubkey_authentication: "yes"
+ph_ssh_max_auth_tries: 4
+ph_ssh_client_alive_interval: 300
+ph_ssh_client_alive_count_max: 3
+ph_ssh_login_grace_time: 60
+ph_ssh_ciphers: aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+ph_ssh_macs: hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256
+# KexAlgorithms: hybrydy post-kwantowe dokladane, jesli sshd je zna (ssh -Q kex)
+ph_ssh_kex_pq_candidates: [mlkem768x25519-sha256, sntrup761x25519-sha512, sntrup761x25519-sha512@openssh.com]
+ph_ssh_kex_base: [curve25519-sha256, curve25519-sha256@libssh.org, diffie-hellman-group16-sha512, diffie-hellman-group18-sha512]
+
+# --- jadro i moduly ---
+ph_modules_blacklist: [cramfs, freevxfs, hfs, hfsplus, jffs2, atm, can, dccp, sctp, rds, tipc]
+ph_usb_storage_block: true             # usb-storage + firewire (dyski USB nie zadzialaja!)
+ph_kernel_params_present: [audit=1, init_on_alloc=1, page_alloc.shuffle=1, slab_nomerge]
+ph_kernel_params_absent: [init_on_free=1]
+ph_rp_filter: 2                        # 2 = luzny: pve-firewall i tak ustawia 2 (mostki, Tailscale)
+
+# --- logi / audyt ---
+ph_journald_max_use: 512M
+ph_journald_keep_free: 64M
+ph_auditd: true
+ph_audit_immutable: true               # -e 2: zmiana regul audytu dopiero po restarcie wezla
+ph_process_accounting: true
+
+# --- konta i hasla ---
+ph_pam: true
+ph_pw_remember: 24
+ph_pwquality:
+  minlen: 12
+  dcredit: -1
+  ucredit: -1
+  lcredit: -1
+  ocredit: -1
+  minclass: 3
+  maxrepeat: 3
+  gecoscheck: 1
+  dictcheck: 1
+ph_pass_max_days: 365
+ph_pass_min_days: 1
+ph_pass_warn_age: 30
+ph_password_aging_exempt: [root, ansible]   # konta, ktorym haslo nie wygasa (klucze/serwis)
+ph_umask: "027"
+ph_tmout: 900
+ph_maxlogins: 10
+
+# --- fail2ban ---
+ph_fail2ban: true
+ph_fail2ban_bantime: 86400
+ph_fail2ban_findtime: 600
+ph_fail2ban_maxretry: 5
+ph_fail2ban_ignoreip: [127.0.0.1/8, "::1"]
+
+# --- inne ---
+ph_restrict_compilers: true            # gcc/g++/cc/make tylko root i grupa root
+ph_disable_services: [bluetooth, cups, avahi-daemon]
+ph_packages_present: [auditd, audispd-plugins, apparmor, apparmor-utils, acct, sysstat, debsums,
+                      apt-show-versions, libpam-tmpdir, libpam-pwquality, fail2ban, python3-systemd]
+ph_packages_absent: [aide, aide-common, telnet, telnetd, rsh-server, rsh-client, talk, ntalk, nis]
+
+ph_banner: |
+  ***************************************************************************
+                             AUTHORIZED ACCESS ONLY
+
+  This system is for authorized use only. All activities are monitored and
+  logged. Unauthorized access will be prosecuted to the fullest extent of law.
+  ***************************************************************************

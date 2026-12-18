@@ -1,0 +1,39 @@
+# W trybie raport handlery nic nie robia (when: not ph_raport).
+- name: ph sysctl
+  ansible.builtin.command: sysctl --system
+  when: not (ph_raport | bool)
+
+- name: ph bootloader
+  ansible.builtin.command: "{{ 'proxmox-boot-tool refresh' if _ph_pbt.stat.exists else 'update-grub' }}"
+  when: not (ph_raport | bool)
+
+- name: ph shm
+  ansible.builtin.command: mount -o remount /dev/shm
+  when: not (ph_raport | bool)
+
+- name: ph sshd
+  ansible.builtin.shell: /usr/sbin/sshd -t && systemctl reload ssh
+  when: not (ph_raport | bool)
+
+- name: ph journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+  when: not (ph_raport | bool)
+
+- name: ph auditd reload
+  ansible.builtin.command: service auditd reload
+  when: not (ph_raport | bool)
+
+# przy -e 2 zaladowane reguly sa zablokowane: nowe wchodza po restarcie wezla (blad tu jest oczekiwany)
+- name: ph audit rules
+  ansible.builtin.command: augenrules --load
+  register: _ph_aug
+  failed_when: false
+  when: not (ph_raport | bool)
+
+- name: ph fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: restarted
+  when: not (ph_raport | bool)

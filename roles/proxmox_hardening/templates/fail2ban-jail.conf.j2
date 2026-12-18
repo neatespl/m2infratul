@@ -1,0 +1,26 @@
+# {{ ansible_managed }} - sshd + logowanie do panelu {{ 'Proxmox VE' if _ph_typ == 'pve' else 'Proxmox Backup Server' }}
+[DEFAULT]
+bantime   = {{ ph_fail2ban_bantime }}
+findtime  = {{ ph_fail2ban_findtime }}
+maxretry  = {{ ph_fail2ban_maxretry }}
+banaction = {{ 'nftables-multiport' if (ansible_facts['distribution_major_version'] | int) >= 13 else 'iptables-multiport' }}
+backend   = systemd
+
+[sshd]
+enabled  = true
+port     = ssh
+backend  = systemd
+
+{% if _ph_typ == 'pve' %}
+[proxmox]
+enabled  = true
+port     = https,http,8006
+filter   = proxmox
+backend  = systemd
+{% else %}
+[proxmox-backup]
+enabled  = true
+port     = 8007
+filter   = proxmox-backup
+backend  = systemd
+{% endif %}

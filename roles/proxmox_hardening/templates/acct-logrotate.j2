@@ -1,0 +1,12 @@
+# {{ ansible_managed }} - rotacja rozliczania procesow
+/var/log/account/pacct {
+    missingok
+    notifempty
+    size 50M
+    rotate 7
+    compress
+    delaycompress
+    postrotate
+        [ -x /usr/sbin/accton ] && /usr/sbin/accton /var/log/account/pacct >/dev/null 2>&1 || true
+    endscript
+}

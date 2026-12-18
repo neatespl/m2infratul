@@ -1,2 +1,6 @@
 # Wezly Proxmox: aktualizacja tak, ale restart nigdy automatycznie (VM, HA, kworum) - recznie.
 reboot_forbidden: true
+
+# Utwardzanie (roles/proxmox_hardening, playbooks/proxmox-hardening.yml) - takze group_vars/pbs.yml
+ph_fail2ban_ignoreip: [127.0.0.1/8, "::1", 10.1.1.0/24, 10.2.1.0/24, 10.10.11.0/24, 10.11.11.0/24, 100.125.190.89]
+ph_journald_max_use: 4G     # m2prox01 ma 3.1G dziennika - nie kasujemy starszych logow
