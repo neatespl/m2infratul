@@ -56,6 +56,14 @@
 - name: Utwardzanie
   check_mode: "{{ ph_raport | bool }}"
   block:
+    - name: Katalogi konfiguracyjne (na czystym systemie moga nie istniec)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop: [/etc/systemd/coredump.conf.d, /etc/systemd/journald.conf.d, /etc/ssh/sshd_config.d, /etc/modprobe.d, /etc/sysctl.d]
     # ---------------------------------------------------------------- pakiety
     - name: Pakiety wymagane
       ansible.builtin.apt:
