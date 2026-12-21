@@ -30,17 +30,21 @@
           if (-not (Test-Path $Dir)) { New-Item -ItemType Directory -Path $Dir | Out-Null; $Ansible.Changed = $true }
           $want = New-Object Security.AccessControl.DirectorySecurity
           $want.SetAccessRuleProtection($true, $false)
+          # SID-y zamiast nazw (Windows po polsku: Administratorzy)
+          $sys = New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'
+          $adm = New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544'
+          $admName = $adm.Translate([Security.Principal.NTAccount]).Value
           $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
-          foreach ($p in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+          foreach ($p in @($sys, $adm)) {
             $want.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($p, 'FullControl', $inh, 'None', 'Allow'))) }
           $want.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($Svc, 'Modify', $inh, 'None', 'Allow')))
-          $want.SetOwner([Security.Principal.NTAccount]'BUILTIN\Administrators')
+          $want.SetOwner($adm)
           $cur = Get-Acl $Dir
           if ($cur.GetSecurityDescriptorSddlForm('Access,Owner') -ne $want.GetSecurityDescriptorSddlForm('Access,Owner')) {
             Set-Acl -Path $Dir -AclObject $want; $Ansible.Changed = $true }
           $s = Get-SmbShare -Name $Share -ErrorAction SilentlyContinue
           if (-not $s) {
-            New-SmbShare -Name $Share -Path $Dir -FullAccess 'BUILTIN\Administrators' -ChangeAccess $Svc `
+            New-SmbShare -Name $Share -Path $Dir -FullAccess $admName -ChangeAccess $Svc `
               -Description 'Kopie Firebird - pobiera pbs01/pbs02 (svc-fbkopia), Semaphore m2infratul' | Out-Null
             $Ansible.Changed = $true }
           elseif ($s.Path -ne $Dir) { throw "Udzial $Share wskazuje na $($s.Path), oczekiwano $Dir" }
@@ -48,7 +52,7 @@
             $acc = Get-SmbShareAccess -Name $Share
             if (-not ($acc | Where-Object { $_.AccountName -eq $Svc -and $_.AccessRight -eq 'Change' })) {
               Grant-SmbShareAccess -Name $Share -AccountName $Svc -AccessRight Change -Force | Out-Null; $Ansible.Changed = $true }
-            foreach ($a in ($acc | Where-Object { $_.AccountName -notin @($Svc, 'BUILTIN\Administrators') })) {
+            foreach ($a in ($acc | Where-Object { $_.AccountName -notin @($Svc, $admName) })) {
               Revoke-SmbShareAccess -Name $Share -AccountName $a.AccountName -Force | Out-Null; $Ansible.Changed = $true } }
 
     - name: gbak -b (lokalnie, plik w C:\FBCopy)
