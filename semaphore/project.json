@@ -87,7 +87,10 @@
       "vaults": [
         "vault"
       ],
-      "survey_vars": []
+      "survey_vars": [
+        {"name": "bez_gbak", "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)", "type": "enum", "required": false,
+         "values": [{"name": "NIE - pelna kopia", "value": "false"}, {"name": "TAK - test", "value": "true"}]}
+      ]
     },
     {
       "name": "Firebird: kopia bazy Woloska",
@@ -99,7 +102,10 @@
       "vaults": [
         "vault"
       ],
-      "survey_vars": []
+      "survey_vars": [
+        {"name": "bez_gbak", "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)", "type": "enum", "required": false,
+         "values": [{"name": "NIE - pelna kopia", "value": "false"}, {"name": "TAK - test", "value": "true"}]}
+      ]
     },
     {
       "name": "Ping",
