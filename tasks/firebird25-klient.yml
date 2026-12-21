@@ -1,6 +1,6 @@
 # Klient Firebird 2.5.9 w /opt/firebird25 (gbak + libfbembed do testu odtworzenia). Bez instalatora i bez uslugi serwera.
-- name: Czy klient Firebird jest zainstalowany
-  ansible.builtin.stat: { path: /opt/firebird25/bin/gbak }
+- name: Czy klient Firebird jest zainstalowany (gbak + libncurses5)
+  ansible.builtin.stat: { path: /opt/firebird25/lib/libncurses.so.5 }
   register: fb25
 
 - name: Instalacja klienta Firebird 2.5
@@ -18,7 +18,7 @@
         mkdir -p /opt/firebird25
         tar xzf FirebirdCS-*/buildroot.tar.gz -C /opt/firebird25 --strip-components=3 ./opt/firebird
         for d in /root/libncurses5_*.deb /root/libtinfo5_*.deb; do dpkg-deb -x $d x; done
-        cp -a x/usr/lib/x86_64-linux-gnu/lib*.so.5* /opt/firebird25/lib/ 2>/dev/null || cp -a x/lib/x86_64-linux-gnu/lib*.so.5* /opt/firebird25/lib/
+        find x -name "lib*.so.5*" -exec cp -a {} /opt/firebird25/lib/ \;
         chown -R root:root /opt/firebird25; chmod -R go-w /opt/firebird25
         cd /; rm -rf $t /root/fb25.tgz /root/libncurses5_*.deb /root/libtinfo5_*.deb
     - name: Kontrola
