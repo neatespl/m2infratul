@@ -112,6 +112,9 @@
       LD_LIBRARY_PATH: /opt/firebird25/lib
       FIREBIRD_LOCK: /var/lib/fbkopia/lock
       FIREBIRD_TMP: /var/lib/fbkopia/praca
+      # lokalna baza uzytkownikow /opt/firebird25/security2.fdb (domyslne konto, bez nasluchu sieciowego) - tylko test odtworzenia
+      ISC_USER: SYSDBA
+      ISC_PASSWORD: masterkey
   tasks:
     - name: Pakiety (7z, CIFS)
       ansible.builtin.apt:
@@ -147,11 +150,15 @@
         - name: Pobranie .fbk z serwera APP i kontrola SHA-256
           ansible.builtin.shell: |
             set -e
-            rm -f /var/lib/fbkopia/praca/*
-            cp '/mnt/fbkopia-app/{{ k.name }}' '/var/lib/fbkopia/praca/{{ k.name }}'
-            s=$(sha256sum '/var/lib/fbkopia/praca/{{ k.name }}' | cut -d' ' -f1)
+            cd /var/lib/fbkopia/praca
+            # pozostalosci po poprzednich przebiegach (poza tym samym plikiem)
+            find . -maxdepth 1 -type f ! -name '{{ k.name }}' -delete
+            if [ -f '{{ k.name }}' ] && [ "$(sha256sum '{{ k.name }}' | cut -d' ' -f1)" = '{{ k.sha256 }}' ]; then
+              echo "{{ k.name }} juz jest na PBS (SHA-256 zgodne) - bez ponownego pobierania"; exit 0; fi
+            cp '/mnt/fbkopia-app/{{ k.name }}' '{{ k.name }}'
+            s=$(sha256sum '{{ k.name }}' | cut -d' ' -f1)
             [ "$s" = '{{ k.sha256 }}' ] || { echo "SHA-256 niezgodne: $s"; exit 1; }
-            echo "pobrano {{ k.name }} $(du -m '/var/lib/fbkopia/praca/{{ k.name }}' | cut -f1) MB, SHA-256 zgodne"
+            echo "pobrano {{ k.name }} $(du -m '{{ k.name }}' | cut -f1) MB, SHA-256 zgodne"
           register: r_get
           changed_when: true
 
@@ -167,7 +174,7 @@
             set -e
             cd /var/lib/fbkopia/praca; rm -f test.fdb
             t=$(date +%s)
-            /opt/firebird25/bin/gbak -c -user SYSDBA '{{ k.name }}' test.fdb
+            /opt/firebird25/bin/gbak -c '{{ k.name }}' test.fdb
             echo "odtworzenie OK w $(( $(date +%s) - t )) s, baza testowa $(du -m test.fdb | cut -f1) MB"
             rm -f test.fdb
           environment: "{{ fb_env }}"
@@ -221,7 +228,7 @@
         - name: Sprzatanie (dane logowania, pliki robocze)
           ansible.builtin.shell: |
             shred -u /root/.fbkopia.cred 2>/dev/null || true
-            rm -f /var/lib/fbkopia/praca/*
+            [ "{{ (r_qnap is defined and r_qnap is succeeded) | ternary(1, 0) }}" = 1 ] && rm -f /var/lib/fbkopia/praca/* || echo "blad - pliki robocze zostaja w /var/lib/fbkopia/praca"
           changed_when: false
         - name: Metryka dla Prometheus (node_exporter textfile) - czas ostatniej udanej kopii
           ansible.builtin.shell: |
