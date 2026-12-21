@@ -78,6 +78,18 @@
   ],
   "templates": [
     {
+      "name": "Semaphore: powiadomienia e-mail",
+      "playbook": "playbooks/semaphore-email.yml",
+      "description": "Ustawia SMTP w /etc/semaphore/config.json (neates_pl@tlen.pl przez poczta.o2.pl:465, haslo z vault) i restartuje Semaphore po 30 s. Alerty o nieudanych zadaniach -> uzytkownik alerty (it@marcel2.pl).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": []
+    },
+    {
       "name": "Firebird: kopia bazy Radiowa",
       "playbook": "playbooks/fbkopia.yml",
       "description": "M2RAPP01: gbak -> pbs01 (SHA-256, test odtworzenia gbak -c, 7z) -> QRADIOWA Backup\\KlinikaXP (+ retencja 7d/12m/6l). Harmonogram 00:30. Blad = czerwone.",

@@ -1,0 +1,47 @@
+# Semaphore m2ransible01 - powiadomienia e-mail o nieudanych zadaniach (Semaphore: "Semaphore: powiadomienia e-mail").
+# Dopisuje do /etc/semaphore/config.json ustawienia SMTP (konto neates_pl@tlen.pl, poczta.o2.pl:465 SSL, haslo z vault).
+# Kopia poprzedniego pliku: config.json.<data>~ (backup). Po zmianie restart Semaphore z opoznieniem 30 s
+# (zeby to zadanie zdazylo sie zakonczyc). Adresaci: uzytkownicy projektu z wlaczonymi alertami (uzytkownik "alerty" -> it@marcel2.pl).
+- name: Semaphore - e-mail
+  hosts: m2ransible01
+  gather_facts: false
+  become: true
+  vars:
+    sem_cfg: /etc/semaphore/config.json
+    sem_email:
+      email_alert: true
+      email_sender: neates_pl@tlen.pl
+      email_host: poczta.o2.pl
+      email_port: "465"
+      email_secure: true
+      email_tls: true
+      email_username: neates_pl@tlen.pl
+      email_password: "{{ vault_smtp_alert_password }}"
+  tasks:
+    - name: Obecna konfiguracja
+      ansible.builtin.slurp: { src: "{{ sem_cfg }}" }
+      register: cfg_raw
+      no_log: true
+
+    - name: Uprawnienia pliku
+      ansible.builtin.stat: { path: "{{ sem_cfg }}" }
+      register: cfg_st
+
+    - name: Zapis konfiguracji z ustawieniami e-mail
+      ansible.builtin.copy:
+        dest: "{{ sem_cfg }}"
+        content: "{{ (cfg_raw.content | b64decode | from_json) | combine(sem_email) | to_nice_json(indent=2) }}\n"
+        owner: "{{ cfg_st.stat.pw_name }}"
+        group: "{{ cfg_st.stat.gr_name }}"
+        mode: "{{ cfg_st.stat.mode }}"
+        backup: true
+      register: cfg_new
+      no_log: true
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "config.json {{ cfg_new.changed | ternary('ZMIENIONY - restart Semaphore za 30 s (kopia: ' ~ (cfg_new.backup_file | default('-')) ~ ')', 'bez zmian') }}"
+
+    - name: Restart Semaphore z opoznieniem (po zakonczeniu tego zadania)
+      ansible.builtin.command: systemd-run --on-active=30 --unit=semaphore-restart-email /bin/systemctl restart semaphore
+      when: cfg_new.changed
