@@ -3,6 +3,7 @@
 # jest zastępowana listą wymaganą.
 # smb: listy smb.conf (format jak w smb.conf). acl: katalogi (względem /share/CACHEDEV1_DATA),
 #   wpisy "u:konto" / "g:grupa" (rwx + domyślne), rekurencja = całe drzewo gdy brakuje na górze.
+#   prawa: opcjonalnie (np. "r-x") - tylko na tym katalogu, bez domyślnych; brak = rwx + domyślne.
 qs_UD: '@"MARCEL2VET\Użytkownicy domeny"'
 qs_AL: '@"MARCEL2VET\!ADMLOK - Administratorzy lokalni"'
 qs_AD: '@"MARCEL2VET\Administratorzy domeny"'
@@ -27,6 +28,7 @@ qs_stan:
       - { katalog: Dane,             rekurencja: true,  wpisy: ["{{ qs_gUD }}"] }
       - { katalog: homes,            rekurencja: false, wpisy: ["{{ qs_gUD }}"] }
       - { katalog: Backup,           rekurencja: false, wpisy: ["{{ qs_gAD }}", "{{ qs_gAL }}"] }
+      - { katalog: Backup,            rekurencja: false, wpisy: ["{{ qs_uFBK }}"], prawa: "r-x" }   # tylko przejscie do KlinikaXP
       - { katalog: Backup/KlinikaXP,  rekurencja: true,  wpisy: ["{{ qs_uFBK }}"] }
       - { katalog: Multimedia,       rekurencja: false, wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}"] }
       - { katalog: Multimedia/Media, rekurencja: true,  wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}", "{{ qs_gUD }}"] }
@@ -45,6 +47,7 @@ qs_stan:
       - { katalog: Dane,             rekurencja: true,  wpisy: ["{{ qs_gUD }}"] }
       - { katalog: homes,            rekurencja: false, wpisy: ["{{ qs_gUD }}"] }
       - { katalog: BACKUP,           rekurencja: false, wpisy: ["{{ qs_gAD }}", "{{ qs_gAL }}"] }
+      - { katalog: BACKUP,            rekurencja: false, wpisy: ["{{ qs_uFBK }}"], prawa: "r-x" }   # tylko przejscie do KlinikaXP
       - { katalog: BACKUP/KlinikaXP,  rekurencja: true,  wpisy: ["{{ qs_uFBK }}"] }
       - { katalog: Multimedia,       rekurencja: false, wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}"] }
       - { katalog: Multimedia/Media, rekurencja: true,  wpisy: ["{{ qs_uWET }}", "{{ qs_gAL }}", "{{ qs_gUD }}"] }

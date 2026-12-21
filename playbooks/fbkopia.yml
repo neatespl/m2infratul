@@ -1,5 +1,6 @@
 # Firebird - nocna kopia bazy KlinikaXP (Semaphore: "Firebird: kopia bazy", harmonogramy R 00:30, W 01:00).
 # Zmienna/ankieta: lok = R (M2RAPP01 -> pbs01 -> QRADIOWA) | W (M2SRVAPP20 -> pbs02 -> QWOLOSKA).
+# bez_gbak=true (test): zamiast nowego gbak uzyj ostatniego .fbk z C:\FBCopy.
 # Przebieg:
 #  1. serwer APP: gbak -b lokalnie (szybko, ~12 min) do C:\FBCopy (udzial FBCopy$: Administratorzy + svc-fbkopia)
 #  2. PBS: pobiera .fbk przez SMB (konto svc-fbkopia), porownuje SHA-256 z policzonym na APP, kasuje plik na APP
@@ -63,13 +64,22 @@
           Db: "{{ fbk_db_dir }}\\{{ fbk_cfg[lok].baza }}.FDB"
           Name: "{{ fbk_cfg[lok].host_app }}_{{ fbk_cfg[lok].baza }}_backup"
           Pw: "{{ vault_firebird_sysdba_password }}"
+          Reuse: "{{ bez_gbak | default(false) | bool }}"
         script: |
-          param([string]$Dir, [string]$Bin, [string]$Db, [string]$Name, [string]$Pw)
+          param([string]$Dir, [string]$Bin, [string]$Db, [string]$Name, [string]$Pw, [bool]$Reuse)
           $ErrorActionPreference = 'Stop'
           foreach ($p in @($Bin, $Db)) { if (-not (Test-Path -LiteralPath $p)) { throw "Brak: $p" } }
+          $dbLen = (Get-Item -LiteralPath $Db).Length
+          if ($Reuse) {
+            # test: bez nowego gbak - ostatni plik .fbk z poprzedniego (nieukonczonego) przebiegu
+            $f = Get-ChildItem $Dir -File -Filter '*.fbk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (-not $f) { throw "bez_gbak: brak pliku .fbk w $Dir" }
+            Get-ChildItem $Dir -File -Filter '*.fbk' | Where-Object FullName -ne $f.FullName | Remove-Item -Force
+            $Ansible.Changed = $false
+            return [pscustomobject]@{ name = $f.Name; size = $f.Length; sha256 = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(); seconds = 0; db_size = $dbLen }
+          }
           # pozostalosci po nieudanych przebiegach
           Get-ChildItem $Dir -File -Filter '*.fbk' | Remove-Item -Force
-          $dbLen = (Get-Item -LiteralPath $Db).Length
           $free = (Get-PSDrive ($Dir.Substring(0,1))).Free
           if ($free -lt ($dbLen + 2GB)) { throw ('Za malo miejsca na {0}: wolne {1:N1} GB, baza {2:N1} GB' -f $Dir, ($free/1GB), ($dbLen/1GB)) }
           $out = Join-Path $Dir ('{0}_{1}.fbk' -f $Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))

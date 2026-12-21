@@ -15,17 +15,20 @@ WYM
   ZM=1; RELOAD=1; p "NAPRAWA smb [$1] $2"; p "   bylo:   $(p "$stara" | cut -c1-160)"; p "   jest:   $nowa"
   [ $WYK = 1 ] && setcfg "$1" "$2" "$nowa" -f $C
 }
-acl() { # katalog rekurencja wpisy(\n)
+acl() { # katalog rekurencja wpisy(\n) [prawa: rwx domyslnie; inne (np. r-x) tylko na katalogu, bez default]
   k=$D/$1; [ -d "$k" ] || { p "brak katalogu $1 - pomijam"; return; }
   akt=$(getfacl -pn "$k" 2>/dev/null)
+  pr=${4:-rwx}
   while IFS= read -r w; do [ -n "$w" ] || continue
     t=${w%%:*}; n=${w#*:}
     if [ "$t" = u ]; then id=$(getent passwd "$n" | cut -d: -f3); tt=user; else id=$(getent group "$n" | cut -d: -f3); tt=group; fi
     [ -n "$id" ] || { p "OSTRZEZENIE: nie znam $w"; continue; }
-    p "$akt" | grep -q "^$tt:$id:rwx" && p "$akt" | grep -q "^default:$tt:$id:rwx" && continue
+    if [ "$pr" = rwx ]; then p "$akt" | grep -q "^$tt:$id:rwx" && p "$akt" | grep -q "^default:$tt:$id:rwx" && continue
+    else p "$akt" | grep -q "^$tt:$id:$pr" && continue; fi
     ZM=1; p "NAPRAWA acl $1: $w (id $id)$( [ "$2" = True ] && echo ' - cale drzewo')"
     [ $WYK = 1 ] || continue
-    if [ "$2" = True ]; then setfacl -R -m "$t:$id:rwx,m::rwx" "$k"; find "$k" -type d -exec setfacl -m "d:$t:$id:rwx,d:m::rwx" {} +
+    if [ "$pr" != rwx ]; then setfacl -m "$t:$id:$pr" "$k"
+    elif [ "$2" = True ]; then setfacl -R -m "$t:$id:rwx,m::rwx" "$k"; find "$k" -type d -exec setfacl -m "d:$t:$id:rwx,d:m::rwx" {} +
     else setfacl -m "$t:$id:rwx,m::rwx,d:$t:$id:rwx,d:m::rwx" "$k"; fi
   done <<WPI
 $3
@@ -38,7 +41,7 @@ smb '{{ u }}' '{{ k }}' '{{ lst | join("\n") }}'
 {% endfor %}
 {% endfor %}
 {% for a in qs_stan[inventory_hostname].acl %}
-acl '{{ a.katalog }}' '{{ a.rekurencja }}' '{{ a.wpisy | join("\n") }}'
+acl '{{ a.katalog }}' '{{ a.rekurencja }}' '{{ a.wpisy | join("\n") }}' '{{ a.prawa | default("rwx") }}'
 {% endfor %}
 # zmiana numeracji idmap (po restarcie Samby) - zapis do historii
 for n in 'MARCEL2VET\użytkownicy domeny' 'MARCEL2VET\!admlok - administratorzy lokalni' 'MARCEL2VET\administratorzy domeny'; do getent group "$n"; done | cut -d: -f1,3 > $S/idmap.nowy
