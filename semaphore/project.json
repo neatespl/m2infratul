@@ -62,9 +62,45 @@
         "target": "linux:!pbs",
         "restart": true
       }
+    },
+    {
+      "name": "firebird-radiowa",
+      "json": {
+        "lok": "R"
+      }
+    },
+    {
+      "name": "firebird-woloska",
+      "json": {
+        "lok": "W"
+      }
     }
   ],
   "templates": [
+    {
+      "name": "Firebird: kopia bazy Radiowa",
+      "playbook": "playbooks/fbkopia.yml",
+      "description": "M2RAPP01: gbak -> pbs01 (SHA-256, test odtworzenia gbak -c, 7z) -> QRADIOWA Backup\\KlinikaXP (+ retencja 7d/12m/6l). Harmonogram 00:30. Blad = czerwone.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "firebird-radiowa",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": []
+    },
+    {
+      "name": "Firebird: kopia bazy Woloska",
+      "playbook": "playbooks/fbkopia.yml",
+      "description": "M2SRVAPP20: gbak -> pbs02 (SHA-256, test odtworzenia gbak -c, 7z) -> QWOLOSKA BACKUP\\KlinikaXP (+ retencja 7d/12m/6l). Harmonogram 01:00. Blad = czerwone.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "firebird-woloska",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": []
+    },
     {
       "name": "Ping",
       "playbook": "playbooks/ping.yml",
@@ -1402,6 +1438,18 @@
       "name": "Marcel2: niedziela 02:00",
       "template": "Aktualizacja (harmonogram)",
       "cron": "0 2 * * 0",
+      "owner": "m2ransible01"
+    },
+    {
+      "name": "Firebird Radiowa: codziennie 00:30",
+      "template": "Firebird: kopia bazy Radiowa",
+      "cron": "30 0 * * *",
+      "owner": "m2ransible01"
+    },
+    {
+      "name": "Firebird Woloska: codziennie 01:00",
+      "template": "Firebird: kopia bazy Woloska",
+      "cron": "0 1 * * *",
       "owner": "m2ransible01"
     }
   ]

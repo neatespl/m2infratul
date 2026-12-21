@@ -1,0 +1,219 @@
+# Firebird - nocna kopia bazy KlinikaXP (Semaphore: "Firebird: kopia bazy", harmonogramy R 00:30, W 01:00).
+# Zmienna/ankieta: lok = R (M2RAPP01 -> pbs01 -> QRADIOWA) | W (M2SRVAPP20 -> pbs02 -> QWOLOSKA).
+# Przebieg:
+#  1. serwer APP: gbak -b lokalnie (szybko, ~12 min) do C:\FBCopy (udzial FBCopy$: Administratorzy + svc-fbkopia)
+#  2. PBS: pobiera .fbk przez SMB (konto svc-fbkopia), porownuje SHA-256 z policzonym na APP, kasuje plik na APP
+#  3. PBS: TEST ODTWORZENIA gbak -c (Firebird 2.5 embedded w /opt/firebird25) - kopia nieodtwarzalna = blad
+#  4. PBS: 7z (LZMA2, -mx5, 2 watki - PBS jest slaby) + test archiwum
+#  5. wysylka na QNAP lokalizacji: KlinikaXP\Backup_codzienny (+ _miesieczny 1. dnia mies., _roczny 1 stycznia, _wspolny)
+#     QNAP robi dalej rsync do drugiej lokalizacji (bez zmian)
+#  6. kontrola rozmiaru na QNAP, retencja (7 dni / 12 mies. / 6 lat / wspolny 28 h), sprzatanie na PBS
+# Kazdy blad = zadanie czerwone w Semaphore (powiadomienie). Hasla tylko z vault (SYSDBA, svc-fbkopia).
+# Stary skrypt C:\PowerShell\FirebirdBCK.ps1 (zadanie "FireBirdDB Backup") - do wylaczenia po okresie probnym.
+- name: Firebird - kopia bazy na serwerze APP
+  hosts: "{{ fbk_cfg[lok].app }}"
+  gather_facts: false
+  vars_files: [../vars/fbkopia.yml]
+  tasks:
+    - name: Lokalizacja
+      ansible.builtin.assert:
+        that: lok | default('') in fbk_cfg
+        fail_msg: "lok musi byc R albo W"
+        quiet: true
+
+    - name: Katalog C:\FBCopy i udzial FBCopy$ (tylko Administratorzy + svc-fbkopia)
+      ansible.windows.win_powershell:
+        parameters: { Dir: "{{ fbk_win_dir }}", Share: "{{ fbk_share }}", Svc: "{{ fbk_svc_nt }}" }
+        script: |
+          param([string]$Dir, [string]$Share, [string]$Svc)
+          $ErrorActionPreference = 'Stop'; $Ansible.Changed = $false
+          if (-not (Test-Path $Dir)) { New-Item -ItemType Directory -Path $Dir | Out-Null; $Ansible.Changed = $true }
+          $want = New-Object Security.AccessControl.DirectorySecurity
+          $want.SetAccessRuleProtection($true, $false)
+          $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+          foreach ($p in @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')) {
+            $want.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($p, 'FullControl', $inh, 'None', 'Allow'))) }
+          $want.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($Svc, 'Modify', $inh, 'None', 'Allow')))
+          $want.SetOwner([Security.Principal.NTAccount]'BUILTIN\Administrators')
+          $cur = Get-Acl $Dir
+          if ($cur.GetSecurityDescriptorSddlForm('Access,Owner') -ne $want.GetSecurityDescriptorSddlForm('Access,Owner')) {
+            Set-Acl -Path $Dir -AclObject $want; $Ansible.Changed = $true }
+          $s = Get-SmbShare -Name $Share -ErrorAction SilentlyContinue
+          if (-not $s) {
+            New-SmbShare -Name $Share -Path $Dir -FullAccess 'BUILTIN\Administrators' -ChangeAccess $Svc `
+              -Description 'Kopie Firebird - pobiera pbs01/pbs02 (svc-fbkopia), Semaphore m2infratul' | Out-Null
+            $Ansible.Changed = $true }
+          elseif ($s.Path -ne $Dir) { throw "Udzial $Share wskazuje na $($s.Path), oczekiwano $Dir" }
+          else {
+            $acc = Get-SmbShareAccess -Name $Share
+            if (-not ($acc | Where-Object { $_.AccountName -eq $Svc -and $_.AccessRight -eq 'Change' })) {
+              Grant-SmbShareAccess -Name $Share -AccountName $Svc -AccessRight Change -Force | Out-Null; $Ansible.Changed = $true }
+            foreach ($a in ($acc | Where-Object { $_.AccountName -notin @($Svc, 'BUILTIN\Administrators') })) {
+              Revoke-SmbShareAccess -Name $Share -AccountName $a.AccountName -Force | Out-Null; $Ansible.Changed = $true } }
+
+    - name: gbak -b (lokalnie, plik w C:\FBCopy)
+      ansible.windows.win_powershell:
+        parameters:
+          Dir: "{{ fbk_win_dir }}"
+          Bin: "{{ fbk_gbak_win }}"
+          Db: "{{ fbk_db_dir }}\\{{ fbk_cfg[lok].baza }}.FDB"
+          Name: "{{ fbk_cfg[lok].host_app }}_{{ fbk_cfg[lok].baza }}_backup"
+          Pw: "{{ vault_firebird_sysdba_password }}"
+        script: |
+          param([string]$Dir, [string]$Bin, [string]$Db, [string]$Name, [string]$Pw)
+          $ErrorActionPreference = 'Stop'
+          foreach ($p in @($Bin, $Db)) { if (-not (Test-Path -LiteralPath $p)) { throw "Brak: $p" } }
+          # pozostalosci po nieudanych przebiegach
+          Get-ChildItem $Dir -File -Filter '*.fbk' | Remove-Item -Force
+          $dbLen = (Get-Item -LiteralPath $Db).Length
+          $free = (Get-PSDrive ($Dir.Substring(0,1))).Free
+          if ($free -lt ($dbLen + 2GB)) { throw ('Za malo miejsca na {0}: wolne {1:N1} GB, baza {2:N1} GB' -f $Dir, ($free/1GB), ($dbLen/1GB)) }
+          $out = Join-Path $Dir ('{0}_{1}.fbk' -f $Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+          $env:ISC_USER = 'SYSDBA'; $env:ISC_PASSWORD = $Pw
+          $t = [Diagnostics.Stopwatch]::StartNew()
+          $log = & $Bin -b $Db $out 2>&1
+          $rc = $LASTEXITCODE
+          Remove-Item Env:ISC_PASSWORD
+          if ($rc -ne 0 -or -not (Test-Path $out)) { Remove-Item $out -Force -ErrorAction SilentlyContinue; throw "gbak kod $rc : $($log -join ' | ')" }
+          $f = Get-Item $out
+          [pscustomobject]@{
+            name = $f.Name; size = $f.Length; sha256 = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+            seconds = [int]$t.Elapsed.TotalSeconds; db_size = $dbLen }
+      register: fbk_gbak
+
+    - name: Wynik gbak
+      ansible.builtin.debug:
+        msg: "{{ fbk_gbak.output[0].name }}: {{ (fbk_gbak.output[0].size / 1048576) | round(0) | int }} MB w {{ fbk_gbak.output[0].seconds }} s (baza {{ (fbk_gbak.output[0].db_size / 1048576) | round(0) | int }} MB)"
+
+- name: Firebird - pobranie, test odtworzenia, 7z, QNAP
+  hosts: "{{ fbk_cfg[lok].pbs }}"
+  gather_facts: false
+  become: true
+  vars_files: [../vars/fbkopia.yml]
+  vars:
+    k: "{{ hostvars[fbk_cfg[lok].app].fbk_gbak.output[0] }}"
+    c: "{{ fbk_cfg[lok] }}"
+    fb_env:
+      FIREBIRD: /opt/firebird25
+      LD_LIBRARY_PATH: /opt/firebird25/lib
+      FIREBIRD_LOCK: /var/lib/fbkopia/lock
+      FIREBIRD_TMP: /var/lib/fbkopia/praca
+  tasks:
+    - name: Pakiety (7z, CIFS)
+      ansible.builtin.apt:
+        name: [7zip, cifs-utils]
+        state: present
+        cache_valid_time: 86400
+
+    - name: Klient Firebird 2.5 (embedded) w /opt/firebird25 - bez uslugi serwera
+      ansible.builtin.include_tasks: ../tasks/firebird25-klient.yml
+
+    - name: Katalogi robocze
+      ansible.builtin.file: { path: "{{ item }}", state: directory, mode: "0700" }
+      loop: [/var/lib/fbkopia, /var/lib/fbkopia/praca, /var/lib/fbkopia/lock, /mnt/fbkopia-app, /mnt/fbkopia-qnap]
+
+    - name: Kopia
+      block:
+        - name: Dane logowania svc-fbkopia (plik tymczasowy 0600)
+          ansible.builtin.copy:
+            dest: /root/.fbkopia.cred
+            mode: "0600"
+            content: "username={{ fbk_svc }}\npassword={{ vault_svc_fbkopia_password }}\ndomain={{ fbk_domain_nb }}\n"
+          no_log: true
+
+        - name: Montowanie FBCopy$ (APP) i udzialu kopii (QNAP)
+          ansible.builtin.shell: |
+            set -e
+            o="credentials=/root/.fbkopia.cred,vers=3.0,sec=ntlmssp,netbiosname={{ inventory_hostname | regex_replace('^m2', '') | upper }},noperm,uid=0,gid=0,file_mode=0600,dir_mode=0700"
+            mountpoint -q /mnt/fbkopia-app  || mount -t cifs '//{{ c.app }}.{{ ad_domain }}/{{ fbk_share }}' /mnt/fbkopia-app  -o "$o,ro"
+            mountpoint -q /mnt/fbkopia-qnap || mount -t cifs '//{{ c.qnap }}.{{ ad_domain }}/{{ c.udzial }}' /mnt/fbkopia-qnap -o "$o"
+            test -d '/mnt/fbkopia-qnap/{{ fbk_qnap_dir }}/Backup_codzienny'
+          changed_when: false
+
+        - name: Pobranie .fbk z serwera APP i kontrola SHA-256
+          ansible.builtin.shell: |
+            set -e
+            rm -f /var/lib/fbkopia/praca/*
+            cp '/mnt/fbkopia-app/{{ k.name }}' '/var/lib/fbkopia/praca/{{ k.name }}'
+            s=$(sha256sum '/var/lib/fbkopia/praca/{{ k.name }}' | cut -d' ' -f1)
+            [ "$s" = '{{ k.sha256 }}' ] || { echo "SHA-256 niezgodne: $s"; exit 1; }
+            echo "pobrano {{ k.name }} $(du -m '/var/lib/fbkopia/praca/{{ k.name }}' | cut -f1) MB, SHA-256 zgodne"
+          register: r_get
+          changed_when: true
+
+        - name: Usuniecie .fbk z serwera APP (plik jest juz na PBS)
+          ansible.windows.win_file:
+            path: "{{ fbk_win_dir }}\\{{ k.name }}"
+            state: absent
+          delegate_to: "{{ c.app }}"
+          become: false
+
+        - name: Test odtworzenia (gbak -c do pliku tymczasowego)
+          ansible.builtin.shell: |
+            set -e
+            cd /var/lib/fbkopia/praca; rm -f test.fdb
+            t=$(date +%s)
+            /opt/firebird25/bin/gbak -c -user SYSDBA '{{ k.name }}' test.fdb
+            echo "odtworzenie OK w $(( $(date +%s) - t )) s, baza testowa $(du -m test.fdb | cut -f1) MB"
+            rm -f test.fdb
+          environment: "{{ fb_env }}"
+          register: r_test
+          changed_when: false
+
+        - name: Kompresja 7z (LZMA2 -mx5, 2 watki) i test archiwum
+          ansible.builtin.shell: |
+            set -e
+            cd /var/lib/fbkopia/praca; a='{{ k.name | regex_replace('\.fbk$', '.7z') }}'
+            t=$(date +%s)
+            nice -n 10 7z a -t7z -m0=lzma2 -mx={{ fbk_7z_poziom }} -mmt=2 -bd "$a" '{{ k.name }}' >/dev/null
+            nice -n 10 7z t -bd "$a" >/dev/null
+            echo "$a $(du -m "$a" | cut -f1) MB w $(( $(date +%s) - t )) s (z $(du -m '{{ k.name }}' | cut -f1) MB)"
+          register: r_7z
+          changed_when: true
+
+        - name: Wysylka na QNAP + kontrola rozmiaru + retencja
+          ansible.builtin.shell: |
+            set -e
+            cd /var/lib/fbkopia/praca; a='{{ k.name | regex_replace('\.fbk$', '.7z') }}'; q='/mnt/fbkopia-qnap/{{ fbk_qnap_dir }}'
+            n=$(stat -c %s "$a")
+            cele="Backup_codzienny Backup_wspolny"
+            [ "$(date +%d)" = 01 ] && cele="$cele Backup_miesieczny"
+            [ "$(date +%m%d)" = 0101 ] && cele="$cele Backup_roczny"
+            for d in $cele; do
+              mkdir -p "$q/$d"; cp "$a" "$q/$d/$a.tmp"; mv "$q/$d/$a.tmp" "$q/$d/$a"
+              [ "$(stat -c %s "$q/$d/$a")" = "$n" ] || { echo "$d: rozmiar na QNAP niezgodny"; exit 1; }
+              echo "QNAP $d/$a OK"
+            done
+            # retencja (tylko gdy dzisiejsza kopia jest na miejscu) - stare .zip ze skryptu Windows tez
+            usun() { find "$q/$1" -maxdepth 1 -type f \( -name '*.7z' -o -name '*.zip' \) $2 -print -delete | sed "s|^$q/|usunieto (retencja): |"; }
+            usun Backup_codzienny "-mtime +{{ fbk_ret_dni }}"
+            usun Backup_wspolny "-mmin +{{ fbk_ret_wspolny_min }}"
+            usun Backup_miesieczny "-mtime +{{ fbk_ret_mies_dni }}"
+            usun Backup_roczny "-mtime +{{ fbk_ret_lata_dni }}"
+            for d in Backup_codzienny Backup_miesieczny Backup_roczny Backup_wspolny; do
+              [ -d "$q/$d" ] && echo "$d: $(ls "$q/$d" | grep -cE '\.(7z|zip)$') plikow, $(du -sm "$q/$d" | cut -f1) MB"; done
+          register: r_qnap
+          changed_when: true
+
+        - name: Podsumowanie
+          ansible.builtin.debug:
+            msg: "{{ [r_get.stdout, r_test.stdout, r_7z.stdout] + r_qnap.stdout_lines }}"
+
+      always:
+        - name: Odmontowanie
+          ansible.builtin.shell: |
+            for m in /mnt/fbkopia-app /mnt/fbkopia-qnap; do mountpoint -q $m && umount $m || true; done
+          changed_when: false
+        - name: Sprzatanie (dane logowania, pliki robocze)
+          ansible.builtin.shell: |
+            shred -u /root/.fbkopia.cred 2>/dev/null || true
+            rm -f /var/lib/fbkopia/praca/*
+          changed_when: false
+        - name: Metryka dla Prometheus (node_exporter textfile) - czas ostatniej udanej kopii
+          ansible.builtin.shell: |
+            d={{ fbk_textfile_dir }}; [ -d "$d" ] || exit 0
+            f="$d/fbkopia.prom"; ok={{ (r_qnap is defined and r_qnap is succeeded) | ternary(1, 0) }}
+            old=$(grep '^fbkopia_ostatnia_udana_sekundy' "$f" 2>/dev/null | awk '{print $2}'); [ -n "$old" ] || old=0
+            last=$([ $ok = 1 ] && date +%s || echo $old)
+            printf '# HELP fbkopia_ostatnia_udana_sekundy Czas ostatniej udanej kopii Firebird (unix)\n# TYPE fbkopia_ostatnia_udana_sekundy gauge\nfbkopia_ostatnia_udana_sekundy{lok="{{ lok }}"} %s\n# HELP fbkopia_ostatni_wynik 1=sukces 0=blad\n# TYPE fbkopia_ostatni_wynik gauge\nfbkopia_ostatni_wynik{lok="{{ lok }}"} %s\n' "$last" "$ok" > "$f.tmp" && mv "$f.tmp" "$f"
+          changed_when: false

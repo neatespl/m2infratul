@@ -1,0 +1,28 @@
+# Klient Firebird 2.5.9 w /opt/firebird25 (gbak + libfbembed do testu odtworzenia). Bez instalatora i bez uslugi serwera.
+- name: Czy klient Firebird jest zainstalowany
+  ansible.builtin.stat: { path: /opt/firebird25/bin/gbak }
+  register: fb25
+
+- name: Instalacja klienta Firebird 2.5
+  when: not fb25.stat.exists
+  block:
+    - name: Pobranie (sprawdzana suma SHA-256)
+      ansible.builtin.get_url: { url: "{{ fbk_fb_url }}", dest: /root/fb25.tgz, checksum: "sha256:{{ fbk_fb_sha256 }}", mode: "0600" }
+    - name: Pobranie libncurses5/libtinfo5 z Debiana 12
+      ansible.builtin.get_url: { url: "{{ item.url }}", dest: "/root/{{ item.url | basename }}", checksum: "sha256:{{ item.sha256 }}", mode: "0600" }
+      loop: "{{ fbk_ncurses_debs }}"
+    - name: Rozpakowanie do /opt/firebird25
+      ansible.builtin.shell: |
+        set -e; t=$(mktemp -d); cd $t
+        tar xzf /root/fb25.tgz
+        mkdir -p /opt/firebird25
+        tar xzf FirebirdCS-*/buildroot.tar.gz -C /opt/firebird25 --strip-components=3 ./opt/firebird
+        for d in /root/libncurses5_*.deb /root/libtinfo5_*.deb; do dpkg-deb -x $d x; done
+        cp -a x/usr/lib/x86_64-linux-gnu/lib*.so.5* /opt/firebird25/lib/ 2>/dev/null || cp -a x/lib/x86_64-linux-gnu/lib*.so.5* /opt/firebird25/lib/
+        chown -R root:root /opt/firebird25; chmod -R go-w /opt/firebird25
+        cd /; rm -rf $t /root/fb25.tgz /root/libncurses5_*.deb /root/libtinfo5_*.deb
+    - name: Kontrola
+      ansible.builtin.shell: LD_LIBRARY_PATH=/opt/firebird25/lib FIREBIRD=/opt/firebird25 /opt/firebird25/bin/gbak -z 2>&1 | head -1
+      register: fbv
+      changed_when: false
+      failed_when: "'2.5' not in fbv.stdout"

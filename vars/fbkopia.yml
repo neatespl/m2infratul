@@ -1,0 +1,26 @@
+# Kopie Firebird (playbooks/fbkopia.yml). Hasla: vault_firebird_sysdba_password, vault_svc_fbkopia_password.
+fbk_cfg:
+  R: { app: m2rapp01,   host_app: M2RAPP01,   baza: RADIOWA, pbs: m2pbs01, qnap: qradiowa, udzial: Backup }
+  W: { app: m2srvapp20, host_app: M2SRVAPP20, baza: WOLOSKA, pbs: m2pbs02, qnap: qwoloska, udzial: BACKUP }
+fbk_svc: svc-fbkopia
+fbk_domain_nb: MARCEL2VET
+fbk_svc_nt: 'MARCEL2VET\svc-fbkopia'
+fbk_win_dir: 'C:\FBCopy'
+fbk_share: 'FBCopy$'
+fbk_db_dir: 'C:\BRI\KlinikaXP\Data'
+fbk_gbak_win: 'C:\Program Files (x86)\Firebird\Firebird_2_5\bin\gbak.exe'
+fbk_qnap_dir: KlinikaXP
+fbk_7z_poziom: 5
+# retencja na QNAP (jak w starym skrypcie): 7 dni, 12 miesiecy, 6 lat, wspolny 28 h
+fbk_ret_dni: 7
+fbk_ret_mies_dni: 366
+fbk_ret_lata_dni: 2192
+fbk_ret_wspolny_min: 1680
+# metryka dla Prometheus - zadziala po wlaczeniu --collector.textfile.directory w node_exporter na PBS
+fbk_textfile_dir: /app/node_exporter/textfile
+# klient Firebird 2.5.9 (oficjalne wydanie) + libncurses5/libtinfo5 z Debiana 12 (brak w Debian 13)
+fbk_fb_url: https://github.com/FirebirdSQL/firebird/releases/download/R2_5_9/FirebirdCS-2.5.9.27139-0.amd64.tar.gz
+fbk_fb_sha256: 59b1f64db56f50c94ee47babd1bf551cacebd0bdf7f668d6250d18a621390b4e
+fbk_ncurses_debs:
+  - { url: http://deb.debian.org/debian/pool/main/n/ncurses/libncurses5_6.4-4_amd64.deb, sha256: 02f4f7f52c4ce2fc4021793a931bfd85f7870554b8e4d56576d73a4ed0bdb390 }
+  - { url: http://deb.debian.org/debian/pool/main/n/ncurses/libtinfo5_6.4-4_amd64.deb, sha256: dd347f794e651039e7b4c391f86c674fed7f415b3dca6b0937beb0d470f09c1a }
