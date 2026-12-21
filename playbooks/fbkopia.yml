@@ -73,7 +73,8 @@
           if ($Reuse) {
             # test: bez nowego gbak - ostatni plik .fbk z poprzedniego (nieukonczonego) przebiegu
             $f = Get-ChildItem $Dir -File -Filter '*.fbk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-            if (-not $f) { throw "bez_gbak: brak pliku .fbk w $Dir" }
+            # brak na APP: plik moze byc juz na PBS (poprzedni przebieg pobral go i przerwal sie dalej)
+            if (-not $f) { $Ansible.Changed = $false; return [pscustomobject]@{ name = ""; size = 0; sha256 = ""; seconds = 0; db_size = $dbLen } }
             Get-ChildItem $Dir -File -Filter '*.fbk' | Where-Object FullName -ne $f.FullName | Remove-Item -Force
             $Ansible.Changed = $false
             return [pscustomobject]@{ name = $f.Name; size = $f.Length; sha256 = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(); seconds = 0; db_size = $dbLen }
@@ -105,7 +106,7 @@
   become: true
   vars_files: [../vars/fbkopia.yml]
   vars:
-    k: "{{ hostvars[fbk_cfg[lok].app].fbk_gbak.output[0] }}"
+    k_app: "{{ hostvars[fbk_cfg[lok].app].fbk_gbak.output[0] }}"
     c: "{{ fbk_cfg[lok] }}"
     fb_env:
       FIREBIRD: /opt/firebird25
@@ -128,6 +129,18 @@
     - name: Katalogi robocze
       ansible.builtin.file: { path: "{{ item }}", state: directory, mode: "0700" }
       loop: [/var/lib/fbkopia, /var/lib/fbkopia/praca, /var/lib/fbkopia/lock, /mnt/fbkopia-app, /mnt/fbkopia-qnap]
+
+    - name: bez_gbak - ostatni .fbk, ktory jest juz na PBS
+      ansible.builtin.shell: |
+        f=$(ls -t /var/lib/fbkopia/praca/*.fbk 2>/dev/null | head -1); [ -n "$f" ] || { echo "brak .fbk na APP i na PBS"; exit 1; }
+        printf '{"name": "%s", "sha256": "%s"}' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
+      register: r_local
+      changed_when: false
+      when: k_app.name == ''
+
+    - name: Plik kopii do dalszych krokow
+      ansible.builtin.set_fact:
+        k: "{{ k_app if k_app.name != '' else (r_local.stdout | from_json) }}"
 
     - name: Kopia
       block:
@@ -169,16 +182,21 @@
           delegate_to: "{{ c.app }}"
           become: false
 
-        - name: Test odtworzenia (gbak -c do pliku tymczasowego)
+        - name: Test odtworzenia (gbak -c do pliku tymczasowego; awaryjnie -i = bez indeksow)
           ansible.builtin.shell: |
-            set -e
             cd /var/lib/fbkopia/praca; rm -f test.fdb
             t=$(date +%s)
-            /opt/firebird25/bin/gbak -c '{{ k.name }}' test.fdb
-            echo "odtworzenie OK w $(( $(date +%s) - t )) s, baza testowa $(du -m test.fdb | cut -f1) MB"
+            if /opt/firebird25/bin/gbak -c '{{ k.name }}' test.fdb 2>blad.txt; then
+              echo "odtworzenie OK w $(( $(date +%s) - t )) s, baza testowa $(du -m test.fdb | cut -f1) MB"; rm -f test.fdb blad.txt; exit 0; fi
+            echo "UWAGA: zwykle odtworzenie NIEUDANE: $(tr '\n' ' ' < blad.txt | cut -c1-400)"
             rm -f test.fdb
+            if /opt/firebird25/bin/gbak -c -i '{{ k.name }}' test.fdb 2>blad.txt; then
+              echo "odtworzenie z wylaczonymi indeksami (-i) OK - dane kompletne, ale BAZA PRODUKCYJNA WYMAGA NAPRAWY (kopia i tak wyslana)"
+              rm -f test.fdb blad.txt; exit 3; fi
+            echo "BLAD: odtworzenie nieudane takze z -i: $(tr '\n' ' ' < blad.txt | cut -c1-400)"; rm -f test.fdb blad.txt; exit 1
           environment: "{{ fb_env }}"
           register: r_test
+          failed_when: r_test.rc not in [0, 3]
           changed_when: false
 
         - name: Kompresja 7z (LZMA2 -mx5, 2 watki) i test archiwum
@@ -212,13 +230,18 @@
             usun Backup_miesieczny "-mtime +{{ fbk_ret_mies_dni }}"
             usun Backup_roczny "-mtime +{{ fbk_ret_lata_dni }}"
             for d in Backup_codzienny Backup_miesieczny Backup_roczny Backup_wspolny; do
-              [ -d "$q/$d" ] && echo "$d: $(ls "$q/$d" | grep -cE '\.(7z|zip)$') plikow, $(du -sm "$q/$d" | cut -f1) MB"; done
+              if [ -d "$q/$d" ]; then echo "$d: $(ls "$q/$d" | grep -cE '\.(7z|zip)$') plikow, $(du -sm "$q/$d" | cut -f1) MB"; fi; done
           register: r_qnap
           changed_when: true
 
         - name: Podsumowanie
           ansible.builtin.debug:
             msg: "{{ [r_get.stdout, r_test.stdout, r_7z.stdout] + r_qnap.stdout_lines }}"
+
+        - name: Alarm - kopia wyslana, ale baza produkcyjna wymaga naprawy
+          ansible.builtin.fail:
+            msg: "{{ r_test.stdout_lines }}"
+          when: r_test.rc == 3
 
       always:
         - name: Odmontowanie
