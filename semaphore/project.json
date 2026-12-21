@@ -1429,9 +1429,9 @@
   ],
   "schedules": [
     {
-      "name": "QNAP: straznik co 15 min",
+      "name": "QNAP: straznik co godzine (:15)",
       "template": "QNAP: straznik uprawnien",
-      "cron": "*/15 * * * *",
+      "cron": "15 * * * *",
       "owner": "m2ransible01"
     },
     {

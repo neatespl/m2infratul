@@ -1,4 +1,4 @@
-# QNAP: straznik uprawnien (Semaphore: "QNAP: straznik uprawnien", harmonogram co 15 min). Inventory "qnap".
+# QNAP: straznik uprawnien (Semaphore: "QNAP: straznik uprawnien", harmonogram co godzine (:15)). Inventory "qnap".
 # Pilnuje list smb.conf i ACL z vars/qnap-straz.yml: brakujace wpisy dopisuje (nic nie odbiera),
 # uszkodzone listy (stara domena MARCEL2\...) zastepuje wymaganymi; po naprawie reload Samby.
 # Gdy cos naprawil - zadanie konczy sie BLEDEM (czerwone w Semaphore), zeby bylo widac. Historia:
