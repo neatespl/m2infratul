@@ -1,0 +1,43 @@
+# Agent QEMU w maszynie Windows (Semaphore: "Windows: agent QEMU").
+# Ankieta: target (serwer). Ustawia usluge QEMU-GA na start automatyczny i ja uruchamia (bez restartu systemu).
+# Bez agenta kopie PBS sa robione bez zamrozenia systemu plikow (VSS), a Proxmox nie widzi stanu maszyny.
+# Dodatkowo (tylko odczyt): stan zadania kopii Firebird ("FireBirdDB Backup") i rozmiar baz .FDB.
+- name: Agent QEMU
+  hosts: "{{ target | lower | replace(' ', '') }}"
+  gather_facts: false
+  tasks:
+    - name: Stan przed zmiana
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          Get-Service QEMU-GA, 'QEMU Guest Agent VSS Provider' -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.Name): $($_.Status) / $($_.StartType)" }
+      register: przed
+
+    - name: Usluga QEMU-GA - start automatyczny i uruchomiona
+      ansible.windows.win_service:
+        name: QEMU-GA
+        start_mode: auto
+        state: started
+
+    - name: Stan po zmianie i kopie Firebird (tylko odczyt)
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'SilentlyContinue'
+          $Ansible.Changed = $false
+          $w = New-Object Collections.Generic.List[string]
+          Get-Service QEMU-GA, 'QEMU Guest Agent VSS Provider' | ForEach-Object { $w.Add("$($_.Name): $($_.Status) / $($_.StartType)") }
+          $t = Get-ScheduledTask -TaskName 'FireBirdDB Backup'
+          if ($t) { $i = $t | Get-ScheduledTaskInfo
+            $w.Add(('zadanie FireBirdDB Backup: {0}, ostatnio {1}, wynik 0x{2:X}, nastepnie {3}' -f $t.State, $i.LastRunTime, $i.LastTaskResult, $i.NextRunTime)) }
+          else { $w.Add('zadanie FireBirdDB Backup: BRAK') }
+          Get-ChildItem 'C:\BRI\KlinikaXP\Data\*.FDB' | ForEach-Object { $w.Add(('baza {0}: {1:N2} GB' -f $_.Name, ($_.Length / 1GB))) }
+          $f = Get-ChildItem 'C:\BRI\KlinikaXP\Backup' -File
+          $w.Add(('lokalne pliki kopii: {0} szt., {1:N1} GB' -f $f.Count, (($f | Measure-Object Length -Sum).Sum / 1GB)))
+          $w.Add(('wolne C: {0:N0} GB' -f ((Get-PSDrive C).Free / 1GB)))
+          $w
+      register: po
+
+    - name: Wynik
+      ansible.builtin.debug:
+        msg: "{{ ['PRZED:'] + przed.output + ['PO:'] + po.output }}"

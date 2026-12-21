@@ -781,6 +781,43 @@
       ]
     },
     {
+      "name": "Windows: agent QEMU",
+      "playbook": "playbooks/windows-qemu-agent.yml",
+      "description": "Wlacza usluge QEMU-GA (start automatyczny, uruchomiona) - bez restartu systemu. Potrzebne do spojnych kopii PBS (VSS). Pokazuje tez stan kopii Firebird.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
+            },
+            {
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Windows: diagnostyka RDP",
       "playbook": "playbooks/rdp-diag.yml",
       "description": "Pulpit zdalny: usluga, nasluch 3389, NLA, reguly zapory, profil sieci, sesje, bledy RDP/licencji/logowania z 24 h. Nic nie zmienia.",
