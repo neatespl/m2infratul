@@ -1,0 +1,62 @@
+OSTRZEŻENIE (nie błąd) – kopia bazy {{ c.baza }} ({{ c.host_app }}) została wykonana i wysłana na QNAP,
+ale w bazie produkcyjnej są wady, przez które zwykłe odtworzenie kopii się nie udaje.
+Dane w kopii są kompletne: test odtworzenia bez indeksów (gbak -c -i) przeszedł.
+Bazę da się odtworzyć po usunięciu wad opisanych niżej.
+
+== KOPIA ==
+- {{ r_get.stdout }}
+- archiwum: {{ r_7z.stdout }}
+{% for l in r_qnap.stdout_lines if l is search('OK$|usunieto') %}
+- {{ l }}
+{% endfor %}
+- test odtworzenia: {{ r_test.stdout | regex_replace('\s+', ' ') }}
+
+== WADY W BAZIE ==
+{% if not diag %}
+Diagnoza szczegółowa się nie udała (zob. log zadania w Semaphore). Pierwszy błąd zgłoszony przez gbak jest wyżej.
+{% else %}
+{% set n = (diag.unikalne | length) + (diag.obce | length) + (diag.nulle | length) %}
+Wad blokujących odtworzenie: {{ n }}{{ ', informacji: ' ~ (diag.dodatkowe | length) if diag.dodatkowe else '' }}. Sprawdzono: {{ diag.statystyka.indeksow_unikalnych }} indeksów unikalnych (PK/UNIQUE),
+{{ diag.statystyka.kluczy_obcych }} kluczy obcych, {{ diag.statystyka.kolumn_not_null }} kolumn NOT NULL (czas diagnozy {{ diag.statystyka.sekund }} s).
+{% for u in diag.unikalne %}
+
+[{{ loop.index }}] DUPLIKAT KLUCZA – tabela {{ u.tabela }}, {{ u.typ }} {{ u.ograniczenie or u.indeks }} ({{ u.kolumny | join(', ') }})
+    Indeks nie może zostać utworzony – {{ u.zduplikowanych_wartosci }} wartość(i) klucza występuje w więcej niż jednym wierszu:
+{% for p in u.przyklady %}
+      {{ p.klucz }}  – {{ p.wierszy }} wiersze
+{% endfor %}
+    Co zrobić: zostawić jeden wiersz albo nadać pozostałym nowy numer (np. MAX+1) – po sprawdzeniu, który wiersz jest właściwy.
+{% endfor %}
+{% for o in diag.obce %}
+
+[FK] OSIEROCONE WIERSZE – tabela {{ o.tabela }}, klucz obcy {{ o.ograniczenie }} ({{ o.kolumny | join(', ') }}) -> {{ o.tabela_nadrzedna }}
+    {{ o.osieroconych_wierszy }} wiersz(y) wskazuje na nieistniejący rekord w {{ o.tabela_nadrzedna }}, np.:
+{% for p in o.przyklady %}
+      {{ p.wiersz }}  ->  {{ p.wartosc }}
+{% endfor %}
+    Co zrobić: odtworzyć brakujące rekordy nadrzędne albo wyczyścić/usunąć osierocone wiersze.
+{% endfor %}
+{% for x in diag.nulle %}
+
+[NULL] PUSTA WARTOŚĆ W KOLUMNIE WYMAGANEJ – tabela {{ x.tabela }}, kolumna {{ x.kolumna }} (NOT NULL)
+    {{ x.pustych }} wiersz(y) bez wartości{{ ', np.:' if x.przyklady else '' }}
+{% for p in x.przyklady %}
+      {{ p }}
+{% endfor %}
+    Co zrobić: uzupełnić wartość (albo usunąć błędne wiersze) – po ustaleniu, skąd się wzięły.
+{% endfor %}
+{% for d in diag.dodatkowe %}
+
+[INFO] POWTÓRZENIA W TABELI BEZ KLUCZA – {{ d.tabela }}.{{ d.kolumna }}: {{ d.powtorzonych_wartosci }} powtórzonych wartości, {{ d.nadmiarowych_wierszy }} nadmiarowych wierszy
+    Nie blokuje odtworzenia; KlinikaXP usuwa je pojedynczo z komunikatem „usunięto powielony rekord”.
+{% endfor %}
+{% if n == 0 %}
+
+Diagnoza nie znalazła wad danych – możliwe uszkodzenie indeksu/metadanych; komunikat gbak jest wyżej.
+{% endif %}
+{% endif %}
+
+== CO DALEJ ==
+Naprawy tylko po 20:30, na kopii bezpieczeństwa i po akceptacji. Do czasu naprawy każda nocna kopia
+będzie kończyć się tym ostrzeżeniem (zielone zadanie w Semaphore). Prawdziwy błąd kopii (brak pliku, zła suma,
+dane nieodtwarzalne, QNAP) nadal daje czerwone zadanie i standardowy alert Semaphore.

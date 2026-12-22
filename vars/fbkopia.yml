@@ -10,6 +10,11 @@ fbk_share: 'FBCopy$'
 fbk_db_dir: 'C:\BRI\KlinikaXP\Data'
 fbk_gbak_win: 'C:\Program Files (x86)\Firebird\Firebird_2_5\bin\gbak.exe'
 fbk_qnap_dir: KlinikaXP
+# ostrzezenie mailem, gdy kopia jest dobra, ale baza ma wady (diagnoza: files/fbkopia/diagnoza.py)
+# konto SMTP jak powiadomienia Semaphore (playbooks/semaphore-email.yml), haslo vault_smtp_alert_password
+fbk_mail: { host: poczta.o2.pl, port: 465, od: neates_pl@tlen.pl, do: it@marcel2.pl }
+# dodatkowe kontrole duplikatow w tabelach bez klucza (TABELA.KOLUMNA)
+fbk_diag_dodatkowe: [LOG.REC_ID]
 fbk_7z_poziom: 5
 # retencja na QNAP (jak w starym skrypcie): 7 dni, 12 miesiecy, 6 lat, wspolny 28 h
 fbk_ret_dni: 7

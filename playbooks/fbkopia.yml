@@ -10,6 +10,8 @@
 #     QNAP robi dalej rsync do drugiej lokalizacji (bez zmian)
 #  6. kontrola rozmiaru na QNAP, retencja (7 dni / 12 mies. / 6 lat / wspolny 28 h), sprzatanie na PBS
 # Kazdy blad = zadanie czerwone w Semaphore (powiadomienie). Hasla tylko z vault (SYSDBA, svc-fbkopia).
+# Kopia dobra, ale baza z wadami (odtworzenie tylko z -i) = OSTRZEZENIE: zadanie zielone + wlasny mail z diagnoza
+# (files/fbkopia/diagnoza.py + ostrzezenie.txt.j2).
 # Stary skrypt C:\PowerShell\FirebirdBCK.ps1 (zadanie "FireBirdDB Backup") - do wylaczenia po okresie probnym.
 - name: Firebird - kopia bazy na serwerze APP
   hosts: "{{ fbk_cfg[lok].app }}"
@@ -192,7 +194,7 @@
             rm -f test.fdb
             if /opt/firebird25/bin/gbak -c -i '{{ k.name }}' test.fdb 2>blad.txt; then
               echo "odtworzenie z wylaczonymi indeksami (-i) OK - dane kompletne, ale BAZA PRODUKCYJNA WYMAGA NAPRAWY (kopia i tak wyslana)"
-              rm -f test.fdb blad.txt; exit 3; fi
+              rm -f blad.txt; exit 3; fi   # test.fdb zostaje do diagnozy (usuwana po niej)
             echo "BLAD: odtworzenie nieudane takze z -i: $(tr '\n' ' ' < blad.txt | cut -c1-400)"; rm -f test.fdb blad.txt; exit 1
           environment: "{{ fb_env }}"
           register: r_test
@@ -238,10 +240,46 @@
           ansible.builtin.debug:
             msg: "{{ [r_get.stdout, r_test.stdout, r_7z.stdout] + r_qnap.stdout_lines }}"
 
-        - name: Alarm - kopia wyslana, ale baza produkcyjna wymaga naprawy
-          ansible.builtin.fail:
-            msg: "{{ r_test.stdout_lines }}"
+        # Kopia jest dobra (dane kompletne), ale baza produkcyjna ma wady, przez ktore zwykle odtworzenie sie nie udaje.
+        # To OSTRZEZENIE, nie blad: zadanie konczy sie na zielono, a szczegoly ida wlasnym mailem (Semaphore ma staly
+        # szablon "Task failed"). Prawdziwy blad kopii nadal = zadanie czerwone + mail z Semaphore.
+        - name: Ostrzezenie - diagnoza bazy (testowa kopia na PBS, nie produkcja)
           when: r_test.rc == 3
+          block:
+            - name: Diagnoza (indeksy unikalne, klucze obce, NOT NULL, duplikaty w tabelach bez klucza)
+              ansible.builtin.script:
+                cmd: "{{ playbook_dir }}/../files/fbkopia/diagnoza.py /var/lib/fbkopia/praca/test.fdb {{ fbk_diag_dodatkowe | join(' ') }}"
+                executable: python3
+              environment: "{{ fb_env }}"
+              register: r_diag
+              changed_when: false
+              failed_when: false
+            - name: Usuniecie bazy testowej
+              ansible.builtin.file:
+                path: /var/lib/fbkopia/praca/test.fdb
+                state: absent
+            - name: Wynik diagnozy
+              ansible.builtin.set_fact:
+                diag: "{{ r_diag.stdout | from_json if (r_diag.rc | default(1)) == 0 else {} }}"
+            - name: OSTRZEZENIE - kopia wykonana, baza do poprawki
+              ansible.builtin.debug:
+                msg: "{{ lookup('template', playbook_dir ~ '/../files/fbkopia/ostrzezenie.txt.j2').splitlines() }}"
+            - name: E-mail z ostrzezeniem
+              community.general.mail:
+                host: "{{ fbk_mail.host }}"
+                port: "{{ fbk_mail.port }}"
+                secure: always
+                username: "{{ fbk_mail.od }}"
+                password: "{{ vault_smtp_alert_password }}"
+                from: "Semaphore M2 <{{ fbk_mail.od }}>"
+                to: "{{ fbk_mail.do }}"
+                charset: utf-8
+                subject: "[OSTRZEZENIE] Kopia bazy {{ c.baza }} wykonana - baza wymaga poprawek ({{ k.name | regex_search('[0-9]{8}') }})"
+                body: "{{ lookup('template', playbook_dir ~ '/../files/fbkopia/ostrzezenie.txt.j2') }}"
+              delegate_to: localhost
+              become: false
+              no_log: true
+              ignore_errors: true
 
       always:
         - name: Odmontowanie
