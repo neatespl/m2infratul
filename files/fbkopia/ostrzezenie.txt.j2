@@ -19,6 +19,16 @@ Diagnoza szczegółowa się nie udała (zob. log zadania w Semaphore). Pierwszy 
 Wad blokujących odtworzenie: {{ n }}{{ ', informacji: ' ~ (diag.dodatkowe | length) if diag.dodatkowe else '' }}. Sprawdzono: {{ diag.statystyka.indeksow_unikalnych }} indeksów unikalnych (PK/UNIQUE),
 {{ diag.statystyka.kluczy_obcych }} kluczy obcych, {{ diag.statystyka.kolumn_not_null }} kolumn NOT NULL (czas diagnozy {{ diag.statystyka.sekund }} s).
 {% for u in diag.unikalne %}
+{% if u.pustych_w_kluczu | default(0) %}
+
+[{{ loop.index }}] PUSTY KLUCZ GŁÓWNY – tabela {{ u.tabela }}, {{ u.typ }} {{ u.ograniczenie or u.indeks }} ({{ u.kolumny | join(', ') }})
+    {{ u.pustych_w_kluczu }} wiersz(y) bez wartości klucza – indeks nie może zostać utworzony{{ ':' if u.puste_przyklady else '.' }}
+{% for p in u.puste_przyklady %}
+      {{ p }}
+{% endfor %}
+    Co zrobić: sprawdzić, czy wiersz ma jakąkolwiek treść; pusty – wyeksportować i usunąć, z treścią – nadać nowy identyfikator.
+{% endif %}
+{% if u.zduplikowanych_wartosci %}
 
 [{{ loop.index }}] DUPLIKAT KLUCZA – tabela {{ u.tabela }}, {{ u.typ }} {{ u.ograniczenie or u.indeks }} ({{ u.kolumny | join(', ') }})
     Indeks nie może zostać utworzony – {{ u.zduplikowanych_wartosci }} wartość(i) klucza występuje w więcej niż jednym wierszu:
@@ -26,6 +36,12 @@ Wad blokujących odtworzenie: {{ n }}{{ ', informacji: ' ~ (diag.dodatkowe | len
       {{ p.klucz }}  – {{ p.wierszy }} wiersze
 {% endfor %}
     Co zrobić: zostawić jeden wiersz albo nadać pozostałym nowy numer (np. MAX+1) – po sprawdzeniu, który wiersz jest właściwy.
+{% endif %}
+{% if not u.zduplikowanych_wartosci and not u.pustych_w_kluczu | default(0) %}
+
+[{{ loop.index }}] INDEKS UNIKALNY NIE DAJE SIĘ UTWORZYĆ – tabela {{ u.tabela }}, {{ u.ograniczenie or u.indeks }} ({{ u.kolumny | join(', ') }})
+    Komunikat Firebird: {{ u.blad }}
+{% endif %}
 {% endfor %}
 {% for o in diag.obce %}
 

@@ -96,7 +96,14 @@ for i, tab, typ, uniq, cn, fk in unik:
     wart = "||', '||".join(f"'{c}='||COALESCE(CAST({q(c)} AS VARCHAR(60)),'NULL')" for c in cols)
     gr = rows(f"SELECT 'R|'||COUNT(*) FROM (SELECT {lista} FROM {q(tab)} WHERE {' AND '.join(q(c)+' IS NOT NULL' for c in cols)} GROUP BY {lista} HAVING COUNT(*) > 1);")
     ex = rows(f"SELECT FIRST {PRZYKLADY} 'R|'||{wart}||'|'||COUNT(*) FROM {q(tab)} WHERE {' AND '.join(q(c)+' IS NOT NULL' for c in cols)} GROUP BY {lista} HAVING COUNT(*) > 1;")
+    # pusty klucz glowny (kolumna PK bez flagi NOT NULL w metadanych - kontrola NOT NULL tego nie widzi)
+    puste, puste_ex = 0, []  # bez przykladow: RDB$DB_KEY to dane binarne
+    if typ == 'PRIMARY KEY':
+        war = ' OR '.join(q(c) + ' IS NULL' for c in cols)
+        p = rows(f"SELECT 'R|'||COUNT(*) FROM {q(tab)} WHERE {war};")
+        puste = int(p[0][0]) if p and p[0][0].isdigit() else 0
     wynik['unikalne'].append({'tabela': tab, 'indeks': i, 'ograniczenie': cn, 'typ': typ or 'UNIQUE INDEX',
+                              'pustych_w_kluczu': puste, 'puste_przyklady': puste_ex,
                               'kolumny': cols, 'zduplikowanych_wartosci': int(gr[0][0]) if gr else None,
                               'przyklady': [{'klucz': e[0], 'wierszy': int(e[1])} for e in ex], 'blad': bledy[i]})
 
