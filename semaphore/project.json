@@ -120,6 +120,24 @@
       ]
     },
     {
+      "name": "Firebird 3: klient na stanowiskach",
+      "playbook": "playbooks/firebird3-klient.yml",
+      "description": "Budzi wylaczone komputery (WoL), odinstalowuje Firebird 2.5, instaluje Firebird 3.0.14 TYLKO klient (bez serwera i narzedzi), test polaczenia z baza przez gds32.dll (jak KlinikaXP) silnym haslem, kontrola GPO w data.ini; raport mailem. Przed 20:30 komputery z uruchomiona KlinikaXP sa pomijane, po 20:30 KlinikaXP jest zamykana. Mozna powtarzac - gotowe komputery tylko sprawdza. R/W dopiero po migracji serwera (fb3_produkcja).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {"name": "lok", "title": "Lokalizacja", "type": "enum", "required": true,
+         "values": [{"name": "TEST (M2RTEST02, baza M2RTEST01)", "value": "T"},
+                    {"name": "Radiowa - wszystkie komputery z AD", "value": "R"},
+                    {"name": "Woloska - wszystkie komputery z AD", "value": "W"}]},
+        {"name": "komputery", "title": "Tylko te komputery (opcjonalnie)", "description": "nazwy po przecinku, np. 4m49nz1,g5l3wv2; puste = wszystkie z lokalizacji", "type": "", "required": false}
+      ]
+    },
+    {
       "name": "Ping",
       "playbook": "playbooks/ping.yml",
       "description": "",

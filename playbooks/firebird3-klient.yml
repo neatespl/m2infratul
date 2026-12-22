@@ -1,0 +1,241 @@
+# Firebird 3 - klient na stanowiskach (Semaphore: "Firebird 3: klient na stanowiskach").
+# Ankieta: lok = T (test: M2RTEST02) | R (Radiowa, komputery z AD) | W (Woloska, komputery z AD)
+#          komputery = opcjonalnie tylko te (nazwy po przecinku)
+# Kolejnosc:
+#   1. lista komputerow (AD albo T), instalator Firebird 3 x64 (pobrany na m2ransible01, kontrola SHA-256)
+#   2. komputery niedostepne -> Wake-on-LAN (adresy MAC z poprzednich przebiegow + dzierzawy DHCP), czekanie
+#   3. na kazdym: uruchomiona KlinikaXP -> przed 20:30 pomijam, od 20:30 zamykam; odinstalowanie Firebird 2.5,
+#      instalacja Firebird 3.x TYLKO klient (bez serwera i narzedzi isql/gbak/gsec);
+#      test polaczenia z baza przez 32-bit gds32.dll (jak KlinikaXP) silnym haslem;
+#      kontrola, czy GPO z loginem/haslem KlinikaXP jest w data.ini profili uzytkownikow
+#   4. raport mailem (wykonane / nie wykonane z powodem); zadanie czerwone, gdy cos sie nie udalo
+- name: Przygotowanie
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  tasks:
+    - name: Parametry
+      ansible.builtin.assert:
+        that:
+          - lok is defined and lok in fb3_cfg
+          - lok == 'T' or fb3_produkcja | bool
+        fail_msg: "lok={{ lok | default('?') }} - dozwolone: {{ fb3_cfg.keys() | list }}; R/W dopiero po migracji serwera (fb3_produkcja: true)"
+
+    - name: Okno (od {{ fb3_okno_od }} do {{ fb3_okno_do }}) - wtedy uruchomiona KlinikaXP jest zamykana
+      ansible.builtin.set_fact:
+        fb3_okno: "{{ now().strftime('%H:%M') >= fb3_okno_od or now().strftime('%H:%M') < fb3_okno_do }}"
+        fb3_start: "{{ now().strftime('%Y-%m-%d %H:%M') }}"
+
+    - name: Komputery z AD
+      ansible.builtin.include_tasks: ../tasks/ad-komputery.yml
+      when: lok != 'T'
+
+    - name: Komputery do obsluzenia
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: [fb3_klienci]
+      loop: >-
+        {{ (komputery | default('', true) | lower | replace(' ', '') | split(',') | select | list)
+           or (fb3_cfg[lok].klienci if fb3_cfg[lok].klienci else (groups['ad_' ~ (lok | lower)] | default([]))) }}
+
+    - name: Instalator Firebird 3 x64 (pobranie, kontrola SHA-256)
+      ansible.builtin.get_url:
+        url: "{{ fb3_instalator_url }}"
+        dest: "/tmp/{{ fb3_instalator }}"
+        checksum: "sha256:{{ fb3_instalator_sha256 }}"
+        mode: "0644"
+
+    - name: Adresy MAC (poprzednie przebiegi)
+      ansible.builtin.set_fact:
+        fb3_mac: "{{ fb3_mac_start | combine(lookup('file', fb3_mac_plik, errors='ignore') | default('{}', true) | from_json) }}"
+
+- name: Kto jest wlaczony
+  hosts: fb3_klienci
+  gather_facts: false
+  tasks:
+    - name: WinRM (krotko)
+      ansible.builtin.wait_for_connection: { timeout: 20, sleep: 5 }
+      register: _on
+      ignore_errors: true
+      ignore_unreachable: true
+
+- name: Budzenie (Wake-on-LAN)
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  tasks:
+    - name: Wylaczone
+      ansible.builtin.set_fact:
+        fb3_spia: "{{ fb3_spia | default([]) + ([item] if (hostvars[item]._on.failed | default(true) or hostvars[item]._on.unreachable | default(false)) else []) }}"
+      loop: "{{ groups['fb3_klienci'] }}"
+
+    - name: Magic packet (UDP 9) na {{ fb3_cfg[lok].wol | join(', ') }}
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import socket, sys, time
+            adresy, macs = sys.argv[1].split(','), [m for m in sys.argv[2].split(',') if m]
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            for _ in range(3):
+                for m in macs:
+                    p = b'\xff' * 6 + bytes.fromhex(m.replace(':', '').replace('-', '')) * 16
+                    for a in adresy: s.sendto(p, (a, 9))
+                time.sleep(1)
+            print(len(macs), 'MAC ->', adresy)
+          - "{{ fb3_cfg[lok].wol | join(',') }}"
+          - "{{ fb3_spia | map('extract', fb3_mac) | select('defined') | flatten | join(',') }}"
+      when: fb3_spia | length > 0
+      changed_when: true
+
+    - name: Bez adresu MAC (nie da sie obudzic)
+      ansible.builtin.debug:
+        msg: "{{ fb3_spia | reject('in', fb3_mac.keys() | list) | list }}"
+      when: fb3_spia | reject('in', fb3_mac.keys() | list) | list | length > 0
+
+- name: Klient Firebird 3
+  hosts: fb3_klienci
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  vars:
+    c: "{{ fb3_cfg[lok] }}"
+    obudzony: "{{ inventory_hostname in hostvars['localhost'].fb3_spia }}"
+  tasks:
+    - name: Czekam na obudzony komputer (do {{ fb3_wol_czekaj }} s)
+      ansible.builtin.wait_for_connection: { timeout: "{{ fb3_wol_czekaj }}", sleep: 10, delay: 30 }
+      when: obudzony
+
+    - name: Katalog instalatora
+      ansible.windows.win_file: { path: "{{ fb3_klient_dir }}", state: directory }
+
+    - name: Instalator
+      ansible.windows.win_copy:
+        src: "/tmp/{{ fb3_instalator }}"
+        dest: "{{ fb3_klient_dir }}\\{{ fb3_instalator }}"
+
+    - name: Firebird 2.5 -> 3.x (tylko klient) + test polaczenia z baza
+      ansible.windows.win_powershell:
+        script: "{{ lookup('file', '../files/firebird3/klient.ps1') }}"
+        parameters:
+          Instalator: "{{ fb3_klient_dir }}\\{{ fb3_instalator }}"
+          Sha256: "{{ fb3_instalator_sha256 }}"
+          Wersja: "{{ fb3_wersja }}"
+          Baza: "{{ c.serwer | upper }}:{{ fb3_dane }}\\{{ c.baza }}.FDB"
+          Haslo: "{{ lookup('vars', c.haslo_nowe_var) }}"
+          KxpDir: "{{ fb3_kxp_dir }}"
+          Okno: "{{ hostvars['localhost'].fb3_okno | bool }}"
+      register: _k
+      no_log: true          # parametry zawieraja haslo; wynik ponizej
+
+    - name: GPO z loginem/haslem KlinikaXP w data.ini
+      ansible.windows.win_powershell:
+        script: "{{ lookup('file', '../files/firebird3/gpo-dataini.ps1') }}"
+        parameters: { GpoGuid: "{{ fb3_gpo_logowanie }}", Domena: "{{ ad_domain }}" }
+      # SYSVOL z sesji WinRM = podwojny skok; jako SYSTEM czyta kontem komputera - to konto i tak musi miec
+      # odczyt GPO (inaczej GPO nie zadziala), a svc-ansible celowo go nie ma (w GPO jest haslo)
+      # (zmienna, nie become_user: ansible_become_user z group_vars/windows.yml ma pierwszenstwo przed slowem kluczowym)
+      become: true
+      vars: { ansible_become_user: SYSTEM, ansible_become_password: '' }
+      register: _g
+      ignore_errors: true
+
+    - name: Wynik
+      ansible.builtin.set_fact:
+        fb3_wynik:
+          stan: "{{ _k.result.stan | default('BLAD') }}"
+          opis: "{{ _k.result.opis | default(_k.msg | default('?')) }}"
+          kroki: "{{ _k.result.kroki | default([]) }}"
+          przed: "{{ _k.result.przed | default('?') }}"
+          po: "{{ _k.result.po | default('?') }}"
+          gpo: "{{ _g.result.stan | default('BLAD: ' ~ (_g.msg | default('?'))) }}"
+          gpo_profile: "{{ _g.result.profile | default([]) | map(attribute='profil') | zip(_g.result.profile | default([]) | map(attribute='ok')) | map('join', '=') | list }}"
+          mac: "{{ _k.result.mac | default([]) }}"
+          obudzony: "{{ obudzony }}"
+
+    - name: Stan
+      ansible.builtin.debug: { var: fb3_wynik }
+
+- name: Raport
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  tasks:
+    - name: Zbiorczo
+      ansible.builtin.set_fact:
+        _r: "{{ _r | default([]) + [{'host': item} | combine(hostvars[item].fb3_wynik | default(_brak))] }}"
+      loop: "{{ groups['fb3_klienci'] }}"
+      vars:
+        _brak:
+          stan: NIEDOSTEPNY
+          opis: "{{ 'nie wlaczyl sie po WoL (sprawdz zasilanie / WoL w BIOS)' if item in fb3_mac else 'wylaczony, brak adresu MAC - nie da sie obudzic' }}"
+          gpo: '-'
+          kroki: []
+          obudzony: false
+
+    - name: Katalog na adresy MAC
+      ansible.builtin.file: { path: "{{ fb3_mac_plik | dirname }}", state: directory, mode: "0700" }
+      ignore_errors: true
+
+    - name: Zapis adresow MAC (do nastepnego budzenia)
+      ansible.builtin.copy:
+        dest: "{{ fb3_mac_plik }}"
+        content: >-
+          {{ fb3_mac | combine(dict(_r | selectattr('mac', 'defined') | selectattr('mac') | map(attribute='host')
+             | zip(_r | selectattr('mac', 'defined') | selectattr('mac') | map(attribute='mac')))) | to_nice_json }}
+        mode: "0600"
+      ignore_errors: true
+
+    - name: Tresc raportu
+      ansible.builtin.set_fact:
+        _txt: |-
+          Firebird 3 - klient na stanowiskach, {{ {'T': 'TEST', 'R': 'Radiowa', 'W': 'Woloska'}[lok] }}, start {{ fb3_start }}{{ ' (okno: KlinikaXP zamykana)' if fb3_okno | bool else ' (przed 20:30: komputery z uruchomiona KlinikaXP pominiete)' }}
+          Klient: Firebird {{ fb3_wersja }} x64, tylko biblioteki klienta (32-bit gds32.dll dla KlinikaXP), bez serwera i narzedzi.
+          Test: polaczenie z baza {{ fb3_cfg[lok].serwer | upper }}:{{ fb3_cfg[lok].baza }}.FDB przez gds32.dll silnym haslem (Srp).
+
+          {% set ok = _r | selectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | list %}
+          {% set nie = _r | rejectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | list %}
+          WYKONANE: {{ ok | length }} z {{ _r | length }}
+          {% for r in ok | sort(attribute='host') %}
+            {{ '%-12s %-13s %s%s' | format(r.host, r.stan, r.opis, ' (obudzony WoL)' if r.obudzony else '') }}
+                {{ 'GPO data.ini: ' ~ r.gpo ~ ((' [' ~ (r.gpo_profile | join(', ')) ~ ']') if r.gpo_profile | default([]) else '') }}
+          {% endfor %}
+
+          NIE WYKONANE: {{ nie | length }}
+          {% for r in nie | sort(attribute='host') %}
+            {{ '%-12s %-13s %s' | format(r.host, r.stan, r.opis) }}
+          {% endfor %}
+          {% if nie %}
+
+          Co dalej: uruchomic zadanie ponownie (pomija komputery juz gotowe) - np. po 20:30 albo gdy komputery beda wlaczone.
+          {% endif %}
+          {% set gpo = ok | rejectattr('gpo', 'eq', 'OK') | list %}
+          {% if gpo %}
+          GPO data.ini: "CZEKA NA LOGOWANIE" = uzytkownik jeszcze sie nie zalogowal po wlaczeniu GPO (wpisy wchodza przy logowaniu).
+          {% endif %}
+
+    - name: Raport
+      ansible.builtin.debug: { msg: "{{ _txt.split('\n') }}" }
+
+    - name: E-mail z raportem
+      community.general.mail:
+        host: "{{ fb3_mail.host }}"
+        port: "{{ fb3_mail.port }}"
+        secure: always
+        username: "{{ fb3_mail.od }}"
+        password: "{{ vault_smtp_alert_password }}"
+        from: "Semaphore M2 <{{ fb3_mail.od }}>"
+        to: "{{ fb3_mail.do }}"
+        charset: utf-8
+        subject: >-
+          [{{ 'OK' if (_r | rejectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | list | length == 0) else 'UWAGA' }}]
+          Firebird 3 klient {{ {'T': 'TEST', 'R': 'Radiowa', 'W': 'Woloska'}[lok] }}:
+          {{ _r | selectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | list | length }}/{{ _r | length }} gotowe
+        body: "{{ _txt }}"
+      no_log: true
+      ignore_errors: true
+
+    - name: Nie wszystko sie udalo
+      ansible.builtin.fail:
+        msg: "NIE WYKONANE: {{ _r | rejectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | map(attribute='host') | join(', ') }}"
+      when: _r | rejectattr('stan', 'in', ['ZAINSTALOWANO', 'AKTUALNY']) | list | length > 0

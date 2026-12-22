@@ -1,0 +1,102 @@
+# Firebird 3 (KlinikaXP): klient na stanowiskach (playbooks/firebird3-klient.yml, Semaphore "Firebird 3: klient na stanowiskach")
+# + narzedzia do recznej migracji serwera (files/firebird3/*.ps1: kontrola25, naprawa25, kopia25, instalacja3,
+#   odtworzenie3, sprawdzenie) - migracja serwera robiona recznie w dniu wdrozenia (decyzja 2026-12-22).
+# Przetestowane 2026-12-21/22 na M2RTEST01/02 (kopie nocne Radiowej i Woloskiej).
+#
+# lok: T = test (M2RTEST01 + M2RTEST02), R = Radiowa, W = Woloska.
+# R i W zablokowane (fb3_produkcja: false) do czasu migracji serwera danej lokalizacji.
+fb3_produkcja: false
+
+# baza: plik w fb3_dane na serwerze (test polaczenia stanowisk), grupa: komputery (AD / lista)
+# wol: adresy, na ktore Semaphore wysyla Wake-on-LAN (UDP 9):
+#   10.1.2.254 / 10.2.1.249 = statyczny ARP FF:FF:FF:FF:FF:FF na M2R-RT / M2W-RT (tylko z m2ransible01),
+#   10.1.1.255 = zwykle rozgloszenie w sieci m2ransible01
+fb3_cfg:
+  T:
+    serwer: m2rtest01
+    baza: M2RTEST01
+    pve: m2prox02            # wezel, z ktorego robimy migawke (pvesh dziala w calym klastrze)
+    vm: M2RTEST01            # nazwa VM w Proxmox
+    klienci: [m2rtest02]
+    wol: [10.1.1.255]
+    haslo_stare: masterkey   # obecne haslo SYSDBA w FB 2.5 (test = domyslne)
+    haslo_nowe_var: vault_fb3_sysdba_test
+    okno: false
+  R:
+    serwer: m2rapp01
+    baza: RADIOWA
+    pve: m2prox01
+    vm: M2RAPP01
+    klienci: []              # puste = komputery z AD (OU RADIOWA)
+    wol: [10.1.2.254, 10.1.1.255]
+    haslo_stare_var: vault_firebird_sysdba_password
+    haslo_nowe_var: vault_fb3_sysdba_radiowa
+    okno: true
+  W:
+    serwer: m2srvapp20
+    baza: WOLOSKA
+    pve: m2prox03
+    vm: M2SRVAPP20
+    klienci: []              # puste = komputery z AD (OU WOLOSKA)
+    wol: [10.2.1.249]
+    haslo_stare_var: vault_firebird_sysdba_password
+    haslo_nowe_var: vault_fb3_sysdba_woloska
+    okno: true
+
+fb3_okno_od: "20:30"
+fb3_okno_do: "06:00"
+
+fb3_dane: 'C:\BRI\KlinikaXP\Data'
+fb3_instal_dir: 'C:\Instal\Firebird3'
+fb3_fb25_dir: 'C:\Program Files (x86)\Firebird\Firebird_2_5'
+fb3_fb3_dir: 'C:\Program Files\Firebird\Firebird_3_0'
+
+fb3_instalator: Firebird-3.0.14.33856-0-x64.exe
+fb3_instalator_url: https://github.com/FirebirdSQL/firebird/releases/download/v3.0.14/Firebird-3.0.14.33856-0-x64.exe
+fb3_instalator_sha256: e7a087128163843157e69a72d1d9f2fc9793a3ab6273d1881223a587e080051a
+fb3_wersja: 3.0.14.33856
+
+# strona bazy po odtworzeniu i pamiec podreczna (strony; 32768 x 8 KB = 256 MB, serwer 64-bit)
+fb3_strona: 8192
+fb3_cache_strony: 32768
+
+# Zapora: firebird.exe tylko z sieci kliniki
+fb3_zapora_sieci: [10.1.1.0/24, 10.1.2.0/24]
+
+# Naprawy przed migracja (baza 2.5, kopia usuwanych/zmienianych wierszy do pliku w katalogu Data):
+#  - duplikaty LOG.REC_ID (tabela bez PK; program usuwa je po jednym z komunikatem) - zostaje 1 wiersz
+#  - zdublowany klucz glowny: najstarszy wiersz (wg sortuj) zostaje, pozostale dostaja MAX+1, MAX+2...
+#    (tylko tabele z listy i tylko gdy zaden klucz obcy nie wskazuje na te tabele)
+# Inne duplikaty kluczy i NULL w kolumnach NOT NULL = STOP przed jakakolwiek zmiana (decyzja czlowieka).
+fb3_log_dedup: { tabela: LOG, kolumna: REC_ID }
+fb3_pk_przenumeruj:
+  - { tabela: WIZLABD, kolumna: AUTONR, sortuj: TIME_CHG }
+
+# Haslo uslugowe zaszyte w KlinikaXP (kopia/naprawa przez service_mgr) - dziala tylko lokalnie na serwerze
+# (Legacy_UserManager + wyzwalacz ON CONNECT w bazie).
+fb3_haslo_serwisowe: masterkey
+
+# --- klient na stanowiskach
+# GPO z zakodowanym loginem/haslem KlinikaXP ([EXTRA] ServerUserN/ServerPassN w data.ini) - kontrola, czy weszlo
+fb3_gpo_logowanie: '{E9423945-343C-48F9-A48B-7190E4935AA3}'
+fb3_kxp_dir: 'C:\BRI\KlinikaXP'
+fb3_klient_dir: 'C:\Instal\Firebird3'
+# ile czekac na komputery obudzone przez WoL (s)
+fb3_wol_czekaj: 300
+# adresy MAC: zapisywane przy kazdym przebiegu (komputery wlaczone) w pliku na m2ransible01;
+# na start z dzierzaw DHCP M2R-RT / M2W-RT (2026-12-22) i notatek (4M49NZ1)
+fb3_mac_plik: "{{ lookup('env', 'HOME') }}/m2-stan/komputery-mac.json"   # Semaphore: /var/lib/semaphore
+fb3_mac_start:
+  85fysr2: [B8:85:84:A6:0A:6D]
+  91p79r2: [B8:85:84:A1:36:EB]
+  9tyk022: [C8:1F:66:AF:39:5D]
+  bvdsw02: [C8:1F:66:AD:44:ED]
+  g5l3wv2: [B8:85:84:C1:FB:0E, 04:EA:56:38:E5:1E]
+  4m49nz1: [C8:1F:66:19:F1:86, 80:56:F2:AF:4E:EE]
+  4xht102: [C8:1F:66:29:00:C7]
+  8szmjz1: [5C:F9:DD:EA:05:12]
+  fd0p022: [C8:1F:66:AE:FF:49]
+  g4bt102: [C8:1F:66:26:55:10]
+  m2rtest02: [BC:24:11:DE:F4:6C]
+# raport mailem - konto SMTP jak powiadomienia Semaphore (haslo vault_smtp_alert_password)
+fb3_mail: { host: poczta.o2.pl, port: 465, od: neates_pl@tlen.pl, do: it@marcel2.pl }
