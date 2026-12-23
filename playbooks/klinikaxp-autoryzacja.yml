@@ -143,7 +143,7 @@
             seconds: "{{ [_do_okna | int, (aut_spia2 | default([]) | length > 0) | ternary(aut_wol_czekaj2_min * 60, 0)] | max }}"
           vars:
             _h: "{{ kxp_okno_od.split(':') }}"
-            _do_okna: "{{ [((now().replace(hour=_h[0] | int, minute=_h[1] | int, second=0, microsecond=0) - now()).total_seconds()) | int, 0] | max
+            _do_okna: "{{ [((now().replace(hour=_h[0] | int, minute=_h[1] | int, second=0, microsecond=0) - now()).total_seconds()) | int + 60, 0] | max
                           if now().strftime('%H:%M') >= '12:00' else 0 }}"
           when: (_do_okna | int > 0) or (aut_spia2 | default([]) | length > 0)
         - name: Okno po czekaniu
@@ -226,6 +226,11 @@
     - name: Koniec (pominiety / juz bylo)
       ansible.builtin.meta: end_host
       when: not _spr.result.dalej
+
+    - name: Katalog na instalator
+      ansible.windows.win_file:
+        path: 'C:\ProgramData\KlinikaXP-update'
+        state: directory
 
     - name: Kopia instalatora na komputer
       ansible.windows.win_copy:
