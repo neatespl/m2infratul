@@ -8,8 +8,8 @@
 #   powtorz     - TAK: instaluj ponownie takze tam, gdzie ten sam plik byl juz zainstalowany
 #   wol         - TAK: najpierw budzi wylaczone komputery (Wake-on-LAN), po {{ aut_wol_ponow_min }} min budzi
 #                 ponownie te, ktore nie wstaly, i czeka do {{ kxp_okno_od }} (wtedy KlinikaXP jest zamykana)
-#   raport      - TAK: raport mailem (start, koniec, ile zaktualizowano, serwer, lista nieudanych);
-#                 adresaci: zmienna raport_do (lista po przecinku, domyslnie it@marcel2.pl)
+#   raport      - it|plik: raport mailem (start, koniec, ile zaktualizowano, serwer, lista nieudanych);
+#                 adresaci: it = aut_raport_do, plik = aut_adresaci_plik na m2ransible01 (poza repo)
 # Adresy MAC: plik fb3_mac_plik (wspolny z "Firebird 3 - klient"), uzupelniany przy kazdym przebiegu.
 # Na komputerze:
 #   - uruchomiona KlinikaXP: od {{ kxp_okno_od }} zamykana, wczesniej komputer pominiety
@@ -307,7 +307,7 @@
         username: "{{ fb3_mail.od }}"
         password: "{{ vault_smtp_alert_password }}"
         from: "Semaphore M2 <{{ fb3_mail.od }}>"
-        to: "{{ (raport_do | default(aut_raport_do, true)).split(',') | map('trim') | select | list }}"
+        to: "{{ ((lookup('file', aut_adresaci_plik, errors='ignore') | default('', true)) if raport == 'plik' else aut_raport_do) | replace('\n', ',') | split(',') | map('trim') | select | list }}"
         charset: utf-8
         subject: >-
           [{{ 'OK' if not _nie else 'UWAGA' }}] KlinikaXP - zmiana autoryzacji {{ _lok }}:
@@ -346,7 +346,7 @@
         _pom: "{{ _wyn | default([]) | selectattr('s.stan', 'eq', 'POMINIETY') | list }}"
         _srv: "{{ _wyn | default([]) | selectattr('host', 'in', groups['kxp_serwery'] | default([])) | list }}"
         _srv_txt: "{{ _srv | map(attribute='host') | map('upper') | join(', ') }} - {{ _srv | map(attribute='s.stan') | join(', ') }}{{ (' (' ~ (_srv[0].s.opis | truncate(100)) ~ ')') if _srv and _srv[0].s.stan != 'ZAINSTALOWANO' else '' }}"
-      when: raport | default(false) | bool
+      when: (raport | default('false') | string) in ['true', 'True', 'it', 'plik']
       no_log: true
       ignore_errors: true
 

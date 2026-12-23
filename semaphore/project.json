@@ -515,7 +515,7 @@
         },
         {
           "name": "raport",
-          "title": "Raport mailem (adresaci: it@marcel2.pl)",
+          "title": "Raport mailem",
           "description": "",
           "type": "enum",
           "values": [
@@ -524,8 +524,12 @@
               "value": "false"
             },
             {
-              "name": "TAK",
-              "value": "true"
+              "name": "TAK - it@marcel2.pl",
+              "value": "it"
+            },
+            {
+              "name": "TAK - adresaci z pliku na m2ransible01 (/var/tmp/m2-pliki/raport-adresaci.txt)",
+              "value": "plik"
             }
           ],
           "required": true

@@ -27,5 +27,6 @@ kxp_autoryzacja_plik: /var/tmp/m2-pliki/autoryzacja.exe
 # budzenie przed instalacja (ankieta wol): ponowne WoL po N min, potem co najmniej M min czekania
 aut_wol_ponow_min: 15
 aut_wol_czekaj2_min: 5
-# raport mailem (ankieta raport) - adresaci, lista po przecinku (mozna nadpisac zmienna raport_do)
+# raport mailem (ankieta raport): it = aut_raport_do; plik = adresaci z pliku na m2ransible01 (poza repo - adresy prywatne),
 aut_raport_do: it@marcel2.pl
+aut_adresaci_plik: /var/tmp/m2-pliki/raport-adresaci.txt   # jeden adres w linii albo po przecinku
