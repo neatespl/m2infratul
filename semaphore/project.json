@@ -1324,16 +1324,6 @@
       ]
     },
     {
-      "name": "QNAP: diagnostyka (odczyt)",
-      "playbook": "playbooks/qnap-diagnostyka.yml",
-      "description": "TYLKO ODCZYT. QRADIOWA i QWOLOSKA: eksporty NFS (sync/async), ustawienia NFS, pamiec podreczna zapisu dyskow, cache SSD, RAID, UPS. Niczego nie zmienia.",
-      "inventory": "qnap",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [],
-      "survey_vars": []
-    },
-    {
       "name": "Proxmox: aktualizacja",
       "playbook": "playbooks/proxmox-update.yml",
       "description": "TYLKO NA ZADANIE. m2prox01 -> m2prox02 (Radiowa: HA zostaje, maszyny HA przenoszone na zywo, kontrola RAM) -> m2prox03/proxmox02 (Woloska: zwykly restart, tylko 20:30-06:00). raport = nic nie zmienia.",
