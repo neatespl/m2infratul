@@ -1,0 +1,39 @@
+Serwis bazy {{ s.baza }} na {{ s.serwer }} (Firebird {{ s.wersja }}), tryb: {{ s.tryb }}
+Start {{ s.start }}, koniec {{ s.koniec }}, rozmiar bazy {{ s.rozmiar_mb }} MB, polaczen w trakcie: {{ s.polaczenia | default('?') }}
+
+WYNIK: {{ 'BLAD' if s.bledy else ('OSTRZEZENIE' if s.ostrzezenia else 'OK') }}
+{% if s.bledy %}
+
+Bledy:
+{% for x in s.bledy %}  - {{ x }}
+{% endfor %}{% endif %}
+{% if s.ostrzezenia %}
+
+Ostrzezenia:
+{% for x in s.ostrzezenia %}  - {{ x }}
+{% endfor %}{% endif %}
+
+Kroki:
+{% for x in s.kroki %}  - {{ x }}
+{% endfor %}
+{% if s.transakcje is defined %}
+Transakcje: OIT {{ s.transakcje.OIT }}, OAT {{ s.transakcje.OAT }}, Next {{ s.transakcje.Next }}
+{% endif %}
+{% if s.top is defined and s.top %}
+
+Najwieksze tabele (rekordy, rozmiar, stare wersje, zmiana rekordow w tydzien):
+{% for x in s.top %}  {{ x }}
+{% endfor %}{% endif %}
+{% if s.slabe_indeksy is defined and s.slabe_indeksy %}
+
+Indeksy o bardzo slabej selektywnosci (do zgloszenia BRI, nie zmieniac samodzielnie):
+{% for x in s.slabe_indeksy %}  - {{ x }}
+{% endfor %}{% endif %}
+{% if s.glebokie_indeksy is defined and s.glebokie_indeksy %}
+
+Indeksy o glebokosci > 3 (rozwazyc wieksza strone bazy):
+{% for x in s.glebokie_indeksy %}  - {{ x }}
+{% endfor %}{% endif %}
+
+Historia: {{ fbs_katalog }}\{{ s.baza }}-historia.csv na serwerze {{ s.serwer }}.
+Zadanie: Semaphore m2ransible01, szablon "[Bazy danych] Serwis {{ nazwa_lok }}".

@@ -74,23 +74,17 @@
       "json": {
         "lok": "W"
       }
+    },
+    {
+      "name": "firebird-test",
+      "json": {
+        "lok": "T"
+      }
     }
   ],
   "templates": [
     {
-      "name": "Semaphore: powiadomienia e-mail",
-      "playbook": "playbooks/semaphore-email.yml",
-      "description": "Ustawia SMTP w /etc/semaphore/config.json (neates_pl@tlen.pl przez poczta.o2.pl:465, haslo z vault) i restartuje Semaphore po 30 s. Alerty o nieudanych zadaniach -> uzytkownik alerty (it@marcel2.pl).",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": []
-    },
-    {
-      "name": "Firebird: kopia bazy Radiowa",
+      "name": "[Bazy danych] Kopia Radiowa",
       "playbook": "playbooks/fbkopia.yml",
       "description": "M2RAPP01: gbak -> pbs01 (SHA-256, test odtworzenia gbak -c, 7z) -> QRADIOWA Backup\\KlinikaXP (+ retencja 7d/12m/6l). Harmonogram 00:30. Blad = czerwone.",
       "inventory": "m2infratul",
@@ -100,12 +94,30 @@
         "vault"
       ],
       "survey_vars": [
-        {"name": "bez_gbak", "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)", "type": "enum", "required": false,
-         "values": [{"name": "NIE - pelna kopia", "value": "false"}, {"name": "TAK - test", "value": "true"}]}
-      ]
+        {
+          "name": "bez_gbak",
+          "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)",
+          "type": "enum",
+          "required": false,
+          "values": [
+            {
+              "name": "NIE - pelna kopia",
+              "value": "false"
+            },
+            {
+              "name": "TAK - test",
+              "value": "true"
+            }
+          ]
+        }
+      ],
+      "dawniej": [
+        "Firebird: kopia bazy Radiowa"
+      ],
+      "view": "Bazy danych"
     },
     {
-      "name": "Firebird: kopia bazy Woloska",
+      "name": "[Bazy danych] Kopia Woloska",
       "playbook": "playbooks/fbkopia.yml",
       "description": "M2SRVAPP20: gbak -> pbs02 (SHA-256, test odtworzenia gbak -c, 7z) -> QWOLOSKA BACKUP\\KlinikaXP (+ retencja 7d/12m/6l). Harmonogram 01:00. Blad = czerwone.",
       "inventory": "m2infratul",
@@ -115,911 +127,132 @@
         "vault"
       ],
       "survey_vars": [
-        {"name": "bez_gbak", "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)", "type": "enum", "required": false,
-         "values": [{"name": "NIE - pelna kopia", "value": "false"}, {"name": "TAK - test", "value": "true"}]}
-      ]
-    },
-    {
-      "name": "Firebird 3: klient na stanowiskach",
-      "playbook": "playbooks/firebird3-klient.yml",
-      "description": "Budzi wylaczone komputery (WoL), odinstalowuje Firebird 2.5, instaluje Firebird 3.0.14 TYLKO klient (bez serwera i narzedzi), test polaczenia z baza przez gds32.dll (jak KlinikaXP) silnym haslem, kontrola GPO w data.ini; raport mailem. Przed 20:30 komputery z uruchomiona KlinikaXP sa pomijane, po 20:30 KlinikaXP jest zamykana. Mozna powtarzac - gotowe komputery tylko sprawdza. R/W dopiero po migracji serwera (fb3_produkcja).",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {"name": "lok", "title": "Lokalizacja", "type": "enum", "required": true,
-         "values": [{"name": "TEST (M2RTEST02, baza M2RTEST01)", "value": "T"},
-                    {"name": "Radiowa - wszystkie komputery z AD", "value": "R"},
-                    {"name": "Woloska - wszystkie komputery z AD", "value": "W"}]},
-        {"name": "komputery", "title": "Tylko te komputery (opcjonalnie)", "description": "nazwy po przecinku, np. 4m49nz1,g5l3wv2; puste = wszystkie z lokalizacji", "type": "", "required": false}
-      ]
-    },
-    {
-      "name": "Ping",
-      "playbook": "playbooks/ping.yml",
-      "description": "",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
         {
-          "name": "target",
-          "title": "Na czym uruchomic",
-          "description": "wybierz grupe albo jeden serwer",
+          "name": "bez_gbak",
+          "title": "Test bez nowego gbak (uzyj ostatniego .fbk z C:\\FBCopy)",
           "type": "enum",
+          "required": false,
           "values": [
             {
-              "name": "Wszystkie Linuxy (linux)",
-              "value": "linux"
-            },
-            {
-              "name": "Linuxy bez PBS",
-              "value": "linux:!pbs"
-            },
-            {
-              "name": "Pi-hole (oba)",
-              "value": "pihole"
-            },
-            {
-              "name": "PBS (oba)",
-              "value": "pbs"
-            },
-            {
-              "name": "Proxmoxy",
-              "value": "proxmox"
-            },
-            {
-              "name": "Linuxy + Proxmoxy",
-              "value": "linux:proxmox"
-            },
-            {
-              "name": "Tylko Radiowa (m2r)",
-              "value": "m2r:&linux"
-            },
-            {
-              "name": "Tylko Woloska (m2w)",
-              "value": "m2w:&linux"
-            },
-            {
-              "name": "m2ransible01",
-              "value": "m2ransible01"
-            },
-            {
-              "name": "m2r-pihole",
-              "value": "m2r-pihole"
-            },
-            {
-              "name": "m2w-pihole",
-              "value": "m2w-pihole"
-            },
-            {
-              "name": "m2pbs01",
-              "value": "m2pbs01"
-            },
-            {
-              "name": "m2pbs02",
-              "value": "m2pbs02"
-            },
-            {
-              "name": "m2prox01",
-              "value": "m2prox01"
-            },
-            {
-              "name": "m2prox02",
-              "value": "m2prox02"
-            },
-            {
-              "name": "m2prox03",
-              "value": "m2prox03"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Konta",
-      "playbook": "playbooks/users.yml",
-      "description": "",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "target",
-          "title": "Na czym uruchomic",
-          "description": "wybierz grupe albo jeden serwer",
-          "type": "enum",
-          "values": [
-            {
-              "name": "Wszystkie Linuxy (linux)",
-              "value": "linux"
-            },
-            {
-              "name": "Pi-hole (oba)",
-              "value": "pihole"
-            },
-            {
-              "name": "Tylko Radiowa (m2r)",
-              "value": "m2r:&linux"
-            },
-            {
-              "name": "Tylko Woloska (m2w)",
-              "value": "m2w:&linux"
-            },
-            {
-              "name": "m2ransible01",
-              "value": "m2ransible01"
-            },
-            {
-              "name": "m2r-pihole",
-              "value": "m2r-pihole"
-            },
-            {
-              "name": "m2w-pihole",
-              "value": "m2w-pihole"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Pakiety bazowe",
-      "playbook": "playbooks/baseline.yml",
-      "description": "",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "target",
-          "title": "Na czym uruchomic",
-          "description": "wybierz grupe albo jeden serwer",
-          "type": "enum",
-          "values": [
-            {
-              "name": "Wszystkie Linuxy (linux)",
-              "value": "linux"
-            },
-            {
-              "name": "Linuxy bez PBS",
-              "value": "linux:!pbs"
-            },
-            {
-              "name": "Pi-hole (oba)",
-              "value": "pihole"
-            },
-            {
-              "name": "PBS (oba)",
-              "value": "pbs"
-            },
-            {
-              "name": "Proxmoxy",
-              "value": "proxmox"
-            },
-            {
-              "name": "Linuxy + Proxmoxy",
-              "value": "linux:proxmox"
-            },
-            {
-              "name": "Tylko Radiowa (m2r)",
-              "value": "m2r:&linux"
-            },
-            {
-              "name": "Tylko Woloska (m2w)",
-              "value": "m2w:&linux"
-            },
-            {
-              "name": "m2ransible01",
-              "value": "m2ransible01"
-            },
-            {
-              "name": "m2r-pihole",
-              "value": "m2r-pihole"
-            },
-            {
-              "name": "m2w-pihole",
-              "value": "m2w-pihole"
-            },
-            {
-              "name": "m2pbs01",
-              "value": "m2pbs01"
-            },
-            {
-              "name": "m2pbs02",
-              "value": "m2pbs02"
-            },
-            {
-              "name": "m2prox01",
-              "value": "m2prox01"
-            },
-            {
-              "name": "m2prox02",
-              "value": "m2prox02"
-            },
-            {
-              "name": "m2prox03",
-              "value": "m2prox03"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Aktualizacja",
-      "playbook": "playbooks/update.yml",
-      "description": "",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "target",
-          "title": "Na czym uruchomic",
-          "description": "wybierz grupe albo jeden serwer",
-          "type": "enum",
-          "values": [
-            {
-              "name": "Wszystkie Linuxy (linux)",
-              "value": "linux"
-            },
-            {
-              "name": "Linuxy bez PBS",
-              "value": "linux:!pbs"
-            },
-            {
-              "name": "Pi-hole (oba)",
-              "value": "pihole"
-            },
-            {
-              "name": "PBS (oba)",
-              "value": "pbs"
-            },
-            {
-              "name": "Proxmoxy",
-              "value": "proxmox"
-            },
-            {
-              "name": "Linuxy + Proxmoxy",
-              "value": "linux:proxmox"
-            },
-            {
-              "name": "Tylko Radiowa (m2r)",
-              "value": "m2r:&linux"
-            },
-            {
-              "name": "Tylko Woloska (m2w)",
-              "value": "m2w:&linux"
-            },
-            {
-              "name": "m2ransible01",
-              "value": "m2ransible01"
-            },
-            {
-              "name": "m2r-pihole",
-              "value": "m2r-pihole"
-            },
-            {
-              "name": "m2w-pihole",
-              "value": "m2w-pihole"
-            },
-            {
-              "name": "m2pbs01",
-              "value": "m2pbs01"
-            },
-            {
-              "name": "m2pbs02",
-              "value": "m2pbs02"
-            },
-            {
-              "name": "m2prox01",
-              "value": "m2prox01"
-            },
-            {
-              "name": "m2prox02",
-              "value": "m2prox02"
-            },
-            {
-              "name": "m2prox03",
-              "value": "m2prox03"
-            }
-          ],
-          "required": true
-        },
-        {
-          "name": "restart",
-          "title": "Restart serwerow",
-          "type": "enum",
-          "description": "serwery po kolei; Proxmox i serwer Ansible nigdy",
-          "values": [
-            {
-              "name": "NIE restartuj",
-              "value": "nie"
-            },
-            {
-              "name": "TYLKO gdy restart jest wymagany",
-              "value": "wymagany"
-            },
-            {
-              "name": "ZAWSZE restartuj",
-              "value": "zawsze"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "node_exporter",
-      "playbook": "playbooks/node_exporter.yml",
-      "description": "",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "target",
-          "title": "Na czym uruchomic",
-          "description": "wybierz grupe albo jeden serwer",
-          "type": "enum",
-          "values": [
-            {
-              "name": "Wszystkie Linuxy (linux)",
-              "value": "linux"
-            },
-            {
-              "name": "Linuxy bez PBS",
-              "value": "linux:!pbs"
-            },
-            {
-              "name": "Pi-hole (oba)",
-              "value": "pihole"
-            },
-            {
-              "name": "PBS (oba)",
-              "value": "pbs"
-            },
-            {
-              "name": "Proxmoxy",
-              "value": "proxmox"
-            },
-            {
-              "name": "Linuxy + Proxmoxy",
-              "value": "linux:proxmox"
-            },
-            {
-              "name": "Tylko Radiowa (m2r)",
-              "value": "m2r:&linux"
-            },
-            {
-              "name": "Tylko Woloska (m2w)",
-              "value": "m2w:&linux"
-            },
-            {
-              "name": "m2ransible01",
-              "value": "m2ransible01"
-            },
-            {
-              "name": "m2r-pihole",
-              "value": "m2r-pihole"
-            },
-            {
-              "name": "m2w-pihole",
-              "value": "m2w-pihole"
-            },
-            {
-              "name": "m2pbs01",
-              "value": "m2pbs01"
-            },
-            {
-              "name": "m2pbs02",
-              "value": "m2pbs02"
-            },
-            {
-              "name": "m2prox01",
-              "value": "m2prox01"
-            },
-            {
-              "name": "m2prox02",
-              "value": "m2prox02"
-            },
-            {
-              "name": "m2prox03",
-              "value": "m2prox03"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Aktualizacja (harmonogram)",
-      "playbook": "playbooks/update.yml",
-      "description": "Marcel2: niedziela 02:00, restart jesli wymagany (po kolei). Cel: linux:!pbs. Bez Proxmox/PBS; nansible01 bez restartu.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "harmonogram-aktualizacja",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": []
-    },
-    {
-      "name": "AD: klient Kerberos",
-      "playbook": "playbooks/ad-client.yml",
-      "description": "m2ransible01: DNS marcel2.vet z DC, krb5.conf, ldapsearch (potrzebne do WinRM i listy komputerow)",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": []
-    },
-    {
-      "name": "AD: konto svc-ansible",
-      "playbook": "playbooks/ad-svc-ansible.yml",
-      "description": "Zaklada svc-ansible (haslo z vaulta, nigdy nie wygasa) i grupe M2-Ansible-Admins. Uruchamia administrator domeny.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "ad_admin_user",
-          "title": "Administrator domeny (login)",
-          "description": "np. neates",
-          "type": "",
-          "required": true
-        },
-        {
-          "name": "ad_admin_password",
-          "title": "Haslo administratora",
-          "description": "nie jest zapisywane",
-          "type": "secret",
-          "required": true
-        },
-        {
-          "name": "reset_hasla",
-          "title": "Ustaw ponownie haslo svc-ansible z vaulta",
-          "description": "domyslnie tylko przy zakladaniu",
-          "type": "enum",
-          "values": [
-            {
-              "name": "NIE",
+              "name": "NIE - pelna kopia",
               "value": "false"
             },
             {
-              "name": "TAK",
+              "name": "TAK - test",
               "value": "true"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "AD: adresy IP w GPO",
-      "playbook": "playbooks/gpo-adresy.yml",
-      "description": "Adresy IP i sciezki \\serwer wpisane w GPO (preferencje, Registry.pol, zapora), skryptach NETLOGON i drukarkach AD - przed zmiana adresacji/VLAN. Nic nie zmienia.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": []
-    },
-    {
-      "name": "Drukarki: kolejki i porty",
-      "playbook": "playbooks/drukarki.yml",
-      "description": "Drukarki rozsylane przez GPO (sciezki, warunki IP) oraz kolejki i porty TCP/IP na M2RAPP01, M2SRVAPP20 i komputerach z AD - np. przed zmiana adresu drukarki. Nic nie zmienia.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "komputery",
-          "title": "Tylko te komputery (nazwy, przecinki)",
-          "description": "puste = serwery APP + wszystkie z AD",
-          "type": ""
-        }
-      ]
-    },
-    {
-      "name": "Drukarki: HP-M125nw na 10.1.2.200",
-      "playbook": "playbooks/drukarka-hp-1012.yml",
-      "description": "Po przeniesieniu drukarki do VLAN 1012: kolejka HP-M125nw na M2RAPP01 na port TCP/IP (bez restartu), usuniecie bezposrednich kolejek WSD M125 i polaczen HP01 na komputerach, gpupdate uzytkownika i domyslna drukarka w sesjach.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "adres",
-          "title": "Adres drukarki",
-          "description": "puste = 10.1.2.200",
-          "type": ""
-        },
-        {
-          "name": "test_wydruk",
-          "title": "Strona testowa z M2RAPP01",
-          "description": "",
-          "type": "enum",
-          "values": [
-            {
-              "name": "NIE",
-              "value": "false"
-            },
-            {
-              "name": "TAK",
-              "value": "true"
-            }
-          ],
-          "required": true
-        },
-        {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "puste = 91p79r2,bvdsw02,g5l3wv2,9tyk022",
-          "type": ""
-        }
-      ]
-    },
-    {
-      "name": "Drukarki: log wydrukow",
-      "playbook": "playbooks/drukarki-log.yml",
-      "description": "Zestawienie wydrukow przez serwer wydruku (kto, komputer, drukarka, strony, dokument). Opcja: wlaczenie dziennika PrintService (ok. miesiac lokalnie; kopia w Wazuh).",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "dni",
-          "title": "Ile dni wstecz",
-          "description": "domyslnie 7",
-          "type": "int"
-        },
-        {
-          "name": "wlacz",
-          "title": "Wlacz/napraw dziennik wydrukow",
-          "description": "",
-          "type": "enum",
-          "values": [
-            {
-              "name": "NIE",
-              "value": "false"
-            },
-            {
-              "name": "TAK",
-              "value": "true"
-            }
-          ],
-          "required": true
-        },
-        {
-          "name": "target",
-          "title": "Serwer",
-          "type": "enum",
-          "values": [
-            {
-              "name": "m2rapp01",
-              "value": "m2rapp01"
-            },
-            {
-              "name": "m2srvapp20",
-              "value": "m2srvapp20"
-            },
-            {
-              "name": "oba serwery",
-              "value": "kxp_serwery"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Drukarki: bez automatycznego dodawania",
-      "playbook": "playbooks/drukarka-bez-auto.yml",
-      "description": "Wylacza automatyczne dodawanie drukarek sieciowych przez Windows i usuwa bezposrednie kolejki sieciowe M125 (WSD/IPP), zeby drukowac tylko przez serwer (log). USB zostaja. Bez 'wykonaj' tylko diagnostyka.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "np. 91p79r2",
-          "type": "",
-          "required": true
-        },
-        {
-          "name": "wykonaj",
-          "title": "Wykonaj (NIE = tylko diagnostyka)",
-          "description": "",
-          "type": "enum",
-          "values": [
-            {
-              "name": "NIE",
-              "value": "false"
-            },
-            {
-              "name": "TAK",
-              "value": "true"
-            }
-          ],
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Drukarki: ponow zadania z bledem",
-      "playbook": "playbooks/drukarka-ponow.yml",
-      "description": "Ponawia zadania wydruku ze stanem Error na wskazanych komputerach. Nic nie usuwa.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "np. bvdsw02",
-          "type": "",
-          "required": true
-        },
-        {
-          "name": "drukarka",
-          "title": "Fragment nazwy kolejki",
-          "description": "puste = wszystkie",
-          "type": ""
-        }
-      ]
-    },
-    {
-      "name": "Komputery: wylaczenie",
-      "playbook": "playbooks/komputery-wylacz.yml",
-      "description": "Wylacza wskazane komputery za 60 s (np. po nocnej aktualizacji). NIGDY serwery: pomija kxp_serwery, nazwy m2* i Windows Server.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "np. 91p79r2,9tyk022",
-          "type": "",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "KlinikaXP: diagnostyka",
-      "playbook": "playbooks/klinikaxp-diag.yml",
-      "description": "Uprawnienia katalogu KlinikaXP, procesy trzymajace pliki z C:\\BRI, fragmenty logow instalatora Inno. Nic nie zmienia.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "np. 91p79r2",
-          "type": "",
-          "required": true
-        }
-      ]
-    },
-    {
-      "name": "Windows: agent QEMU",
-      "playbook": "playbooks/windows-qemu-agent.yml",
-      "description": "Wlacza usluge QEMU-GA (start automatyczny, uruchomiona) - bez restartu systemu. Potrzebne do spojnych kopii PBS (VSS). Pokazuje tez stan kopii Firebird.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
-      ],
-      "survey_vars": [
-        {
-          "name": "target",
-          "title": "Serwer",
-          "type": "enum",
-          "required": true,
-          "values": [
-            {
-              "name": "m2srvapp20 (Woloska)",
-              "value": "m2srvapp20"
-            },
-            {
-              "name": "m2rapp01 (Radiowa)",
-              "value": "m2rapp01"
-            },
-            {
-              "name": "m2rad01 (DC Radiowa)",
-              "value": "m2rad01"
-            },
-            {
-              "name": "m2wad01 (DC Woloska)",
-              "value": "m2wad01"
             }
           ]
         }
-      ]
+      ],
+      "dawniej": [
+        "Firebird: kopia bazy Woloska"
+      ],
+      "view": "Bazy danych"
     },
     {
-      "name": "Windows: diagnostyka RDP",
-      "playbook": "playbooks/rdp-diag.yml",
-      "description": "Pulpit zdalny: usluga, nasluch 3389, NLA, reguly zapory, profil sieci, sesje, bledy RDP/licencji/logowania z 24 h. Nic nie zmienia.",
+      "name": "[Bazy danych] Serwis Radiowa",
+      "playbook": "playbooks/fbserwis.yml",
+      "description": "Konserwacja bazy RADIOWA na M2RAPP01 (Firebird 3.0 lub 2.5 - wykrywa sam). Nic nie zmienia w danych ani strukturze. NOCNY: kontrola dlugo otwartych transakcji + przeliczenie statystyk wszystkich indeksow (szybsze zapytania). PELNY (niedziela): dodatkowo sweep, kontrola spojnosci online (tylko odczyt), raport tabel/indeksow i wzrostu. Mail: raport w niedziele, w inne dni tylko przy ostrzezeniu. Blad = czerwone. Harmonogram 03:15 (wlaczony po migracji na FB3).",
       "inventory": "m2infratul",
       "repository": "m2infratul",
-      "environment": "default",
+      "environment": "firebird-radiowa",
       "vaults": [
         "vault"
       ],
       "survey_vars": [
         {
-          "name": "target",
-          "title": "Serwer",
+          "name": "tryb",
+          "title": "Zakres serwisu",
           "type": "enum",
-          "required": true,
+          "required": false,
           "values": [
             {
-              "name": "m2srvapp20 (Woloska)",
-              "value": "m2srvapp20"
+              "name": "AUTO - w niedziele pelny, w inne dni nocny",
+              "value": "auto"
             },
             {
-              "name": "m2rapp01 (Radiowa)",
-              "value": "m2rapp01"
+              "name": "NOCNY - transakcje + statystyki indeksow",
+              "value": "nocny"
             },
             {
-              "name": "m2rad01 (DC Radiowa)",
-              "value": "m2rad01"
-            },
-            {
-              "name": "m2wad01 (DC Woloska)",
-              "value": "m2wad01"
+              "name": "PELNY - nocny + sweep + kontrola spojnosci + raport tabel",
+              "value": "tygodniowy"
             }
           ]
         }
-      ]
+      ],
+      "view": "Bazy danych"
     },
     {
-      "name": "Windows: wlacz RDP",
-      "playbook": "playbooks/rdp-wlacz.yml",
-      "description": "Wlacza Pulpit zdalny (fDenyTSConnections=0) i reguly zapory grupy Pulpit zdalny. Bez restartu; NLA i uprawnieni bez zmian.",
+      "name": "[Bazy danych] Serwis TEST",
+      "playbook": "playbooks/fbserwis.yml",
+      "description": "Konserwacja bazy M2RTEST01 na M2RTEST01 (Firebird 3.0 lub 2.5 - wykrywa sam). Nic nie zmienia w danych ani strukturze. NOCNY: kontrola dlugo otwartych transakcji + przeliczenie statystyk wszystkich indeksow (szybsze zapytania). PELNY (niedziela): dodatkowo sweep, kontrola spojnosci online (tylko odczyt), raport tabel/indeksow i wzrostu. Mail: raport w niedziele, w inne dni tylko przy ostrzezeniu. Blad = czerwone. Tylko do testow.",
       "inventory": "m2infratul",
       "repository": "m2infratul",
-      "environment": "default",
+      "environment": "firebird-test",
       "vaults": [
         "vault"
       ],
       "survey_vars": [
         {
-          "name": "target",
-          "title": "Serwer",
+          "name": "tryb",
+          "title": "Zakres serwisu",
           "type": "enum",
-          "required": true,
+          "required": false,
           "values": [
             {
-              "name": "m2srvapp20 (Woloska)",
-              "value": "m2srvapp20"
+              "name": "AUTO - w niedziele pelny, w inne dni nocny",
+              "value": "auto"
             },
             {
-              "name": "m2rapp01 (Radiowa)",
-              "value": "m2rapp01"
+              "name": "NOCNY - transakcje + statystyki indeksow",
+              "value": "nocny"
             },
             {
-              "name": "m2rad01 (DC Radiowa)",
-              "value": "m2rad01"
-            },
-            {
-              "name": "m2wad01 (DC Woloska)",
-              "value": "m2wad01"
+              "name": "PELNY - nocny + sweep + kontrola spojnosci + raport tabel",
+              "value": "tygodniowy"
             }
           ]
         }
-      ]
+      ],
+      "view": "Bazy danych"
     },
     {
-      "name": "Komputery: test sieci",
-      "playbook": "playbooks/siec-test.yml",
-      "description": "Z komputera: IP/brama/DNS, lokacja AD i DC, porty (Firebird 3050, SMB QNAP/M2RAPP01, LDAP/Kerberos DC, drukarka, internet), zrodlo czasu. Np. po przeniesieniu do innego VLAN-u. Nic nie zmienia.",
+      "name": "[Bazy danych] Serwis Woloska",
+      "playbook": "playbooks/fbserwis.yml",
+      "description": "Konserwacja bazy WOLOSKA na M2SRVAPP20 (Firebird 3.0 lub 2.5 - wykrywa sam). Nic nie zmienia w danych ani strukturze. NOCNY: kontrola dlugo otwartych transakcji + przeliczenie statystyk wszystkich indeksow (szybsze zapytania). PELNY (niedziela): dodatkowo sweep, kontrola spojnosci online (tylko odczyt), raport tabel/indeksow i wzrostu. Mail: raport w niedziele, w inne dni tylko przy ostrzezeniu. Blad = czerwone. Harmonogram 03:45 (wlaczony po migracji na FB3).",
       "inventory": "m2infratul",
       "repository": "m2infratul",
-      "environment": "default",
+      "environment": "firebird-woloska",
       "vaults": [
         "vault"
       ],
       "survey_vars": [
         {
-          "name": "komputery",
-          "title": "Komputery (nazwy, przecinki)",
-          "description": "np. 4m49nz1",
-          "type": "",
-          "required": true
-        },
-        {
-          "name": "adres",
-          "title": "Adres IP (opcjonalnie, tylko dla 1 komputera)",
-          "description": "gdy DNS ma jeszcze stary adres",
-          "type": ""
-        },
-        {
-          "name": "gpupdate",
-          "title": "Wykonaj gpupdate /target:computer (bez /force)",
-          "description": "",
+          "name": "tryb",
+          "title": "Zakres serwisu",
           "type": "enum",
+          "required": false,
           "values": [
             {
-              "name": "NIE",
-              "value": "false"
+              "name": "AUTO - w niedziele pelny, w inne dni nocny",
+              "value": "auto"
             },
             {
-              "name": "TAK",
-              "value": "true"
+              "name": "NOCNY - transakcje + statystyki indeksow",
+              "value": "nocny"
+            },
+            {
+              "name": "PELNY - nocny + sweep + kontrola spojnosci + raport tabel",
+              "value": "tygodniowy"
             }
-          ],
-          "required": true
+          ]
         }
-      ]
-    },
-    {
-      "name": "Komputery Windows: lista z AD",
-      "playbook": "playbooks/komputery.yml",
-      "description": "OU RADIOWA i WOLOSKA: nazwa, lokalizacja, IP, czy WinRM odpowiada, ostatnie logowanie. Nic nie zmienia.",
-      "inventory": "m2infratul",
-      "repository": "m2infratul",
-      "environment": "default",
-      "vaults": [
-        "vault"
       ],
-      "survey_vars": []
+      "view": "Bazy danych"
     },
     {
-      "name": "KlinikaXP: aktualizacja",
+      "name": "[KlinikaXP] Aktualizacja programu",
       "playbook": "playbooks/klinikaxp-update.yml",
       "description": "Najnowsza aktualizacja skrocona z QNAP: najpierw M2RAPP01/M2SRVAPP20 (od 20:30 albo wymus), potem komputery lokalizacji, ktorej serwer ma juz nowa wersje. Od 20:30 zamyka uruchomiona KlinikaXP.",
       "inventory": "m2infratul",
@@ -1123,10 +356,82 @@
           "description": "puste = wszystkie z OU RADIOWA i WOLOSKA",
           "type": ""
         }
-      ]
+      ],
+      "dawniej": [
+        "KlinikaXP: aktualizacja"
+      ],
+      "view": "KlinikaXP"
     },
     {
-      "name": "KlinikaXP: zmiana autoryzacji",
+      "name": "[KlinikaXP] Diagnostyka",
+      "playbook": "playbooks/klinikaxp-diag.yml",
+      "description": "Uprawnienia katalogu KlinikaXP, procesy trzymajace pliki z C:\\BRI, fragmenty logow instalatora Inno. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2",
+          "type": "",
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "KlinikaXP: diagnostyka"
+      ],
+      "view": "KlinikaXP"
+    },
+    {
+      "name": "[KlinikaXP] Firebird 3 - klient na stanowiskach",
+      "playbook": "playbooks/firebird3-klient.yml",
+      "description": "Budzi wylaczone komputery (WoL), odinstalowuje Firebird 2.5, instaluje Firebird 3.0.14 TYLKO klient (bez serwera i narzedzi), test polaczenia z baza przez gds32.dll (jak KlinikaXP) silnym haslem, kontrola GPO w data.ini; raport mailem. Przed 20:30 komputery z uruchomiona KlinikaXP sa pomijane, po 20:30 KlinikaXP jest zamykana. Mozna powtarzac - gotowe komputery tylko sprawdza. R/W dopiero po migracji serwera (fb3_produkcja).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "lok",
+          "title": "Lokalizacja",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TEST (M2RTEST02, baza M2RTEST01)",
+              "value": "T"
+            },
+            {
+              "name": "Radiowa - wszystkie komputery z AD",
+              "value": "R"
+            },
+            {
+              "name": "Woloska - wszystkie komputery z AD",
+              "value": "W"
+            }
+          ]
+        },
+        {
+          "name": "komputery",
+          "title": "Tylko te komputery (opcjonalnie)",
+          "description": "nazwy po przecinku, np. 4m49nz1,g5l3wv2; puste = wszystkie z lokalizacji",
+          "type": "",
+          "required": false
+        }
+      ],
+      "dawniej": [
+        "Firebird 3: klient na stanowiskach"
+      ],
+      "view": "KlinikaXP"
+    },
+    {
+      "name": "[KlinikaXP] Zmiana autoryzacji",
       "playbook": "playbooks/klinikaxp-autoryzacja.yml",
       "description": "Instalator 'Zmiana autoryzacji Kliniki XP' (plik /var/tmp/m2-pliki/autoryzacja.exe na serwerze Semaphore) na komputerach lokalizacji. Od 20:30 zamyka uruchomiona KlinikaXP, wczesniej taki komputer pomija. Raport: ZAINSTALOWANO / JUZ BYLO / NIE ZAINSTALOWANO / POMINIETY.",
       "inventory": "m2infratul",
@@ -1197,89 +502,244 @@
           "description": "puste = wszystkie z wybranej lokalizacji",
           "type": ""
         }
-      ]
+      ],
+      "dawniej": [
+        "KlinikaXP: zmiana autoryzacji"
+      ],
+      "view": "KlinikaXP"
     },
     {
-      "name": "QNAP: wyrownaj uprawnienia",
-      "playbook": "playbooks/qnap-uprawnienia.yml",
-      "description": "Kopiuje uprawnienia udzialow (smb.conf + ACL, m.in. Public\\KlinikaXP i Multimedia\\Media) z QNAP-a zrodlowego na drugi. Bez 'wykonaj' tylko podglad. Tryb Dopisz niczego nie odbiera, dostepu dla guest nie kopiuje. Kopia na celu: .m2-kopia-uprawnien-<data>.",
-      "inventory": "qnap",
+      "name": "[Windows] Agent QEMU",
+      "playbook": "playbooks/windows-qemu-agent.yml",
+      "description": "Wlacza usluge QEMU-GA (start automatyczny, uruchomiona) - bez restartu systemu. Potrzebne do spojnych kopii PBS (VSS). Pokazuje tez stan kopii Firebird.",
+      "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": [],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
         {
-          "name": "zrodlo",
-          "title": "Wzorzec uprawnien (zrodlo)",
+          "name": "target",
+          "title": "Serwer",
           "type": "enum",
           "required": true,
           "values": [
             {
-              "name": "QRADIOWA (Radiowa) -> cel QWOLOSKA",
-              "value": "R"
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
             },
             {
-              "name": "QWOLOSKA (Woloska) -> cel QRADIOWA",
-              "value": "W"
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
+            },
+            {
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
             }
           ]
-        },
+        }
+      ],
+      "dawniej": [
+        "Windows: agent QEMU"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Windows] Diagnostyka RDP",
+      "playbook": "playbooks/rdp-diag.yml",
+      "description": "Pulpit zdalny: usluga, nasluch 3389, NLA, reguly zapory, profil sieci, sesje, bledy RDP/licencji/logowania z 24 h. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
         {
-          "name": "udzialy",
-          "title": "Udzialy",
+          "name": "target",
+          "title": "Serwer",
           "type": "enum",
+          "required": true,
           "values": [
             {
-              "name": "wszystkie",
-              "value": "Public,Dane,homes,Multimedia,Backup,M2Q"
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
             },
             {
-              "name": "Public",
-              "value": "Public"
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
             },
             {
-              "name": "Dane",
-              "value": "Dane"
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
             },
             {
-              "name": "homes",
-              "value": "homes"
-            },
-            {
-              "name": "Multimedia",
-              "value": "Multimedia"
-            },
-            {
-              "name": "Backup",
-              "value": "Backup"
-            },
-            {
-              "name": "M2Q",
-              "value": "M2Q"
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
             }
-          ],
+          ]
+        }
+      ],
+      "dawniej": [
+        "Windows: diagnostyka RDP"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Windows] Komputery z AD - lista i dostepnosc",
+      "playbook": "playbooks/komputery.yml",
+      "description": "OU RADIOWA i WOLOSKA: nazwa, lokalizacja, IP, czy WinRM odpowiada, ostatnie logowanie. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [],
+      "dawniej": [
+        "Komputery Windows: lista z AD"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Windows] Test sieci komputerow",
+      "playbook": "playbooks/siec-test.yml",
+      "description": "Z komputera: IP/brama/DNS, lokacja AD i DC, porty (Firebird 3050, SMB QNAP/M2RAPP01, LDAP/Kerberos DC, drukarka, internet), zrodlo czasu. Np. po przeniesieniu do innego VLAN-u. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 4m49nz1",
+          "type": "",
           "required": true
         },
         {
-          "name": "tryb",
-          "title": "Tryb",
+          "name": "adres",
+          "title": "Adres IP (opcjonalnie, tylko dla 1 komputera)",
+          "description": "gdy DNS ma jeszcze stary adres",
+          "type": ""
+        },
+        {
+          "name": "gpupdate",
+          "title": "Wykonaj gpupdate /target:computer (bez /force)",
+          "description": "",
           "type": "enum",
           "values": [
             {
-              "name": "Dopisz - tylko dodaje brakujace",
-              "value": "Dopisz"
+              "name": "NIE",
+              "value": "false"
             },
             {
-              "name": "Zastap - cel dokladnie jak zrodlo",
-              "value": "Zastap"
+              "name": "TAK",
+              "value": "true"
             }
           ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Komputery: test sieci"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Windows] Wlaczenie RDP",
+      "playbook": "playbooks/rdp-wlacz.yml",
+      "description": "Wlacza Pulpit zdalny (fDenyTSConnections=0) i reguly zapory grupy Pulpit zdalny. Bez restartu; NLA i uprawnieni bez zmian.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "m2srvapp20 (Woloska)",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "m2rapp01 (Radiowa)",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2rad01 (DC Radiowa)",
+              "value": "m2rad01"
+            },
+            {
+              "name": "m2wad01 (DC Woloska)",
+              "value": "m2wad01"
+            }
+          ]
+        }
+      ],
+      "dawniej": [
+        "Windows: wlacz RDP"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Windows] Wylaczenie komputerow",
+      "playbook": "playbooks/komputery-wylacz.yml",
+      "description": "Wylacza wskazane komputery za 60 s (np. po nocnej aktualizacji). NIGDY serwery: pomija kxp_serwery, nazwy m2* i Windows Server.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2,9tyk022",
+          "type": "",
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Komputery: wylaczenie"
+      ],
+      "view": "Windows"
+    },
+    {
+      "name": "[Drukarki] Bez automatycznego dodawania",
+      "playbook": "playbooks/drukarka-bez-auto.yml",
+      "description": "Wylacza automatyczne dodawanie drukarek sieciowych przez Windows i usuwa bezposrednie kolejki sieciowe M125 (WSD/IPP), zeby drukowac tylko przez serwer (log). USB zostaja. Bez 'wykonaj' tylko diagnostyka.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. 91p79r2",
+          "type": "",
           "required": true
         },
         {
           "name": "wykonaj",
-          "title": "Wykonaj zmiany",
-          "description": "NIE = tylko podglad roznic",
+          "title": "Wykonaj (NIE = tylko diagnostyka)",
+          "description": "",
           "type": "enum",
           "values": [
             {
@@ -1293,21 +753,56 @@
           ],
           "required": true
         }
-      ]
+      ],
+      "dawniej": [
+        "Drukarki: bez automatycznego dodawania"
+      ],
+      "view": "Drukarki"
     },
     {
-      "name": "QNAP: straznik uprawnien",
-      "playbook": "playbooks/qnap-straz.yml",
-      "description": "Co 15 min pilnuje uprawnien udzialow na QRADIOWA i QWOLOSKA (smb.conf + ACL wg vars/qnap-straz.yml). Braki dopisuje, nic nie odbiera; po naprawie zadanie konczy sie bledem (alarm). Historia: .m2-straz/historia.log na QNAP.",
-      "inventory": "qnap",
+      "name": "[Drukarki] Kolejki i porty",
+      "playbook": "playbooks/drukarki.yml",
+      "description": "Drukarki rozsylane przez GPO (sciezki, warunki IP) oraz kolejki i porty TCP/IP na M2RAPP01, M2SRVAPP20 i komputerach z AD - np. przed zmiana adresu drukarki. Nic nie zmienia.",
+      "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
-      "vaults": [],
+      "vaults": [
+        "vault"
+      ],
       "survey_vars": [
         {
-          "name": "podglad",
-          "title": "Tylko podglad",
-          "description": "bez zmian - pokazuje co bylby naprawione",
+          "name": "komputery",
+          "title": "Tylko te komputery (nazwy, przecinki)",
+          "description": "puste = serwery APP + wszystkie z AD",
+          "type": ""
+        }
+      ],
+      "dawniej": [
+        "Drukarki: kolejki i porty"
+      ],
+      "view": "Drukarki"
+    },
+    {
+      "name": "[Drukarki] Log wydrukow",
+      "playbook": "playbooks/drukarki-log.yml",
+      "description": "Zestawienie wydrukow przez serwer wydruku (kto, komputer, drukarka, strony, dokument). Opcja: wlaczenie dziennika PrintService (ok. miesiac lokalnie; kopia w Wazuh).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "dni",
+          "title": "Ile dni wstecz",
+          "description": "domyslnie 7",
+          "type": "int"
+        },
+        {
+          "name": "wlacz",
+          "title": "Wlacz/napraw dziennik wydrukow",
+          "description": "",
           "type": "enum",
           "values": [
             {
@@ -1320,11 +815,532 @@
             }
           ],
           "required": true
+        },
+        {
+          "name": "target",
+          "title": "Serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "m2rapp01",
+              "value": "m2rapp01"
+            },
+            {
+              "name": "m2srvapp20",
+              "value": "m2srvapp20"
+            },
+            {
+              "name": "oba serwery",
+              "value": "kxp_serwery"
+            }
+          ],
+          "required": true
         }
-      ]
+      ],
+      "dawniej": [
+        "Drukarki: log wydrukow"
+      ],
+      "view": "Drukarki"
     },
     {
-      "name": "Proxmox: aktualizacja",
+      "name": "[Drukarki] Ponow zadania z bledem",
+      "playbook": "playbooks/drukarka-ponow.yml",
+      "description": "Ponawia zadania wydruku ze stanem Error na wskazanych komputerach. Nic nie usuwa.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "komputery",
+          "title": "Komputery (nazwy, przecinki)",
+          "description": "np. bvdsw02",
+          "type": "",
+          "required": true
+        },
+        {
+          "name": "drukarka",
+          "title": "Fragment nazwy kolejki",
+          "description": "puste = wszystkie",
+          "type": ""
+        }
+      ],
+      "dawniej": [
+        "Drukarki: ponow zadania z bledem"
+      ],
+      "view": "Drukarki"
+    },
+    {
+      "name": "[AD] Adresy IP w GPO",
+      "playbook": "playbooks/gpo-adresy.yml",
+      "description": "Adresy IP i sciezki \\serwer wpisane w GPO (preferencje, Registry.pol, zapora), skryptach NETLOGON i drukarkach AD - przed zmiana adresacji/VLAN. Nic nie zmienia.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [],
+      "dawniej": [
+        "AD: adresy IP w GPO"
+      ],
+      "view": "AD"
+    },
+    {
+      "name": "[Linux] Aktualizacja (harmonogram niedziela 02:00)",
+      "playbook": "playbooks/update.yml",
+      "description": "Marcel2: niedziela 02:00, restart jesli wymagany (po kolei). Cel: linux:!pbs. Bez Proxmox/PBS; nansible01 bez restartu.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "harmonogram-aktualizacja",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [],
+      "dawniej": [
+        "Aktualizacja (harmonogram)"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Linux] Aktualizacja (recznie)",
+      "playbook": "playbooks/update.yml",
+      "description": "apt full-upgrade + autoremove na wybranych serwerach. Ankieta: restart NIE / TYLKO gdy wymagany / ZAWSZE (po kolei, blad zatrzymuje kolejke). Proxmox nigdy nie jest restartowany automatycznie. Restarty na M2 tylko od 20:30.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "restart",
+          "title": "Restart serwerow",
+          "type": "enum",
+          "description": "serwery po kolei; Proxmox i serwer Ansible nigdy",
+          "values": [
+            {
+              "name": "NIE restartuj",
+              "value": "nie"
+            },
+            {
+              "name": "TYLKO gdy restart jest wymagany",
+              "value": "wymagany"
+            },
+            {
+              "name": "ZAWSZE restartuj",
+              "value": "zawsze"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Aktualizacja"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Linux] Konta uzytkownikow",
+      "playbook": "playbooks/users.yml",
+      "description": "Zaklada/aktualizuje konta administratorow i klucze SSH (rola users). Bez Proxmox i PBS.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Konta"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Linux] Pakiety bazowe",
+      "playbook": "playbooks/baseline.yml",
+      "description": "Instaluje podstawowe pakiety i ustawienia (rola baseline): narzedzia, strefa czasowa, NTP. Bez restartu.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Pakiety bazowe"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Linux] Test polaczenia (ping)",
+      "playbook": "playbooks/ping.yml",
+      "description": "Sprawdza, czy Ansible laczy sie z wybranymi serwerami (SSH + Python). Nic nie zmienia. Domyslnie wszystkie Linuxy.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "Ping"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Linux] node_exporter (monitoring)",
+      "playbook": "playbooks/node_exporter.yml",
+      "description": "Instaluje/aktualizuje node_exporter z haslem, otwiera port w ufw i dopisuje serwer do Prometheusa. Bez restartu serwera.",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [
+        {
+          "name": "target",
+          "title": "Na czym uruchomic",
+          "description": "wybierz grupe albo jeden serwer",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Wszystkie Linuxy (linux)",
+              "value": "linux"
+            },
+            {
+              "name": "Linuxy bez PBS",
+              "value": "linux:!pbs"
+            },
+            {
+              "name": "Pi-hole (oba)",
+              "value": "pihole"
+            },
+            {
+              "name": "PBS (oba)",
+              "value": "pbs"
+            },
+            {
+              "name": "Proxmoxy",
+              "value": "proxmox"
+            },
+            {
+              "name": "Linuxy + Proxmoxy",
+              "value": "linux:proxmox"
+            },
+            {
+              "name": "Tylko Radiowa (m2r)",
+              "value": "m2r:&linux"
+            },
+            {
+              "name": "Tylko Woloska (m2w)",
+              "value": "m2w:&linux"
+            },
+            {
+              "name": "m2ransible01",
+              "value": "m2ransible01"
+            },
+            {
+              "name": "m2r-pihole",
+              "value": "m2r-pihole"
+            },
+            {
+              "name": "m2w-pihole",
+              "value": "m2w-pihole"
+            },
+            {
+              "name": "m2pbs01",
+              "value": "m2pbs01"
+            },
+            {
+              "name": "m2pbs02",
+              "value": "m2pbs02"
+            },
+            {
+              "name": "m2prox01",
+              "value": "m2prox01"
+            },
+            {
+              "name": "m2prox02",
+              "value": "m2prox02"
+            },
+            {
+              "name": "m2prox03",
+              "value": "m2prox03"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "node_exporter"
+      ],
+      "view": "Linux"
+    },
+    {
+      "name": "[Proxmox] Aktualizacja",
       "playbook": "playbooks/proxmox-update.yml",
       "description": "TYLKO NA ZADANIE. m2prox01 -> m2prox02 (Radiowa: HA zostaje, maszyny HA przenoszone na zywo, kontrola RAM) -> m2prox03/proxmox02 (Woloska: zwykly restart, tylko 20:30-06:00). raport = nic nie zmienia.",
       "inventory": "m2infratul",
@@ -1435,10 +1451,14 @@
           ],
           "required": true
         }
-      ]
+      ],
+      "dawniej": [
+        "Proxmox: aktualizacja"
+      ],
+      "view": "Proxmox"
     },
     {
-      "name": "Proxmox: utwardzanie",
+      "name": "[Proxmox] Utwardzanie",
       "playbook": "playbooks/proxmox-hardening.yml",
       "description": "CIS/STIG na wezlach PVE i PBS (jak w domu). raport = nic nie zmienia, pokazuje odstepstwa. Bez restartow - podsumowanie mowi, czy restart potrzebny. Woloska: wdrozenie tylko 20:30-06:00. Root: klucz + haslo.",
       "inventory": "m2infratul",
@@ -1448,45 +1468,275 @@
         "vault"
       ],
       "survey_vars": [
-        {"name": "tryb", "title": "Tryb", "type": "enum", "required": true,
-         "values": [{"name": "raport (nic nie zmienia)", "value": "raport"}, {"name": "wdrozenie", "value": "wdrozenie"}]},
-        {"name": "wezel_m2prox01", "title": "m2prox01 (Radiowa, klaster)", "type": "enum", "required": true,
-         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
-        {"name": "wezel_m2prox02", "title": "m2prox02 (Radiowa, klaster)", "type": "enum", "required": true,
-         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
-        {"name": "wezel_m2pbs01", "title": "m2pbs01 (Radiowa, PBS + qdevice)", "type": "enum", "required": true,
-         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
-        {"name": "wezel_m2prox03", "title": "m2prox03 / proxmox02 (Woloska, wdrozenie od 20:30)", "type": "enum", "required": true,
-         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]},
-        {"name": "wezel_m2pbs02", "title": "m2pbs02 (Woloska, wdrozenie od 20:30)", "type": "enum", "required": true,
-         "values": [{"name": "TAK", "value": "true"}, {"name": "NIE", "value": "false"}]}
-      ]
+        {
+          "name": "tryb",
+          "title": "Tryb",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "raport (nic nie zmienia)",
+              "value": "raport"
+            },
+            {
+              "name": "wdrozenie",
+              "value": "wdrozenie"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2prox01",
+          "title": "m2prox01 (Radiowa, klaster)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2prox02",
+          "title": "m2prox02 (Radiowa, klaster)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2pbs01",
+          "title": "m2pbs01 (Radiowa, PBS + qdevice)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2prox03",
+          "title": "m2prox03 / proxmox02 (Woloska, wdrozenie od 20:30)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        },
+        {
+          "name": "wezel_m2pbs02",
+          "title": "m2pbs02 (Woloska, wdrozenie od 20:30)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "TAK",
+              "value": "true"
+            },
+            {
+              "name": "NIE",
+              "value": "false"
+            }
+          ]
+        }
+      ],
+      "dawniej": [
+        "Proxmox: utwardzanie"
+      ],
+      "view": "Proxmox"
+    },
+    {
+      "name": "[QNAP] Straznik uprawnien (co godzine)",
+      "playbook": "playbooks/qnap-straz.yml",
+      "description": "Co 15 min pilnuje uprawnien udzialow na QRADIOWA i QWOLOSKA (smb.conf + ACL wg vars/qnap-straz.yml). Braki dopisuje, nic nie odbiera; po naprawie zadanie konczy sie bledem (alarm). Historia: .m2-straz/historia.log na QNAP.",
+      "inventory": "qnap",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [],
+      "survey_vars": [
+        {
+          "name": "podglad",
+          "title": "Tylko podglad",
+          "description": "bez zmian - pokazuje co bylby naprawione",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "QNAP: straznik uprawnien"
+      ],
+      "view": "QNAP"
+    },
+    {
+      "name": "[QNAP] Wyrownaj uprawnienia",
+      "playbook": "playbooks/qnap-uprawnienia.yml",
+      "description": "Kopiuje uprawnienia udzialow (smb.conf + ACL, m.in. Public\\KlinikaXP i Multimedia\\Media) z QNAP-a zrodlowego na drugi. Bez 'wykonaj' tylko podglad. Tryb Dopisz niczego nie odbiera, dostepu dla guest nie kopiuje. Kopia na celu: .m2-kopia-uprawnien-<data>.",
+      "inventory": "qnap",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [],
+      "survey_vars": [
+        {
+          "name": "zrodlo",
+          "title": "Wzorzec uprawnien (zrodlo)",
+          "type": "enum",
+          "required": true,
+          "values": [
+            {
+              "name": "QRADIOWA (Radiowa) -> cel QWOLOSKA",
+              "value": "R"
+            },
+            {
+              "name": "QWOLOSKA (Woloska) -> cel QRADIOWA",
+              "value": "W"
+            }
+          ]
+        },
+        {
+          "name": "udzialy",
+          "title": "Udzialy",
+          "type": "enum",
+          "values": [
+            {
+              "name": "wszystkie",
+              "value": "Public,Dane,homes,Multimedia,Backup,M2Q"
+            },
+            {
+              "name": "Public",
+              "value": "Public"
+            },
+            {
+              "name": "Dane",
+              "value": "Dane"
+            },
+            {
+              "name": "homes",
+              "value": "homes"
+            },
+            {
+              "name": "Multimedia",
+              "value": "Multimedia"
+            },
+            {
+              "name": "Backup",
+              "value": "Backup"
+            },
+            {
+              "name": "M2Q",
+              "value": "M2Q"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "tryb",
+          "title": "Tryb",
+          "type": "enum",
+          "values": [
+            {
+              "name": "Dopisz - tylko dodaje brakujace",
+              "value": "Dopisz"
+            },
+            {
+              "name": "Zastap - cel dokladnie jak zrodlo",
+              "value": "Zastap"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "wykonaj",
+          "title": "Wykonaj zmiany",
+          "description": "NIE = tylko podglad roznic",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        }
+      ],
+      "dawniej": [
+        "QNAP: wyrownaj uprawnienia"
+      ],
+      "view": "QNAP"
     }
   ],
   "schedules": [
     {
       "name": "QNAP: straznik co godzine (:15)",
-      "template": "QNAP: straznik uprawnien",
+      "template": "[QNAP] Straznik uprawnien (co godzine)",
       "cron": "15 * * * *",
       "owner": "m2ransible01"
     },
     {
       "name": "Marcel2: niedziela 02:00",
-      "template": "Aktualizacja (harmonogram)",
+      "template": "[Linux] Aktualizacja (harmonogram niedziela 02:00)",
       "cron": "0 2 * * 0",
       "owner": "m2ransible01"
     },
     {
       "name": "Firebird Radiowa: codziennie 00:30",
-      "template": "Firebird: kopia bazy Radiowa",
+      "template": "[Bazy danych] Kopia Radiowa",
       "cron": "30 0 * * *",
       "owner": "m2ransible01"
     },
     {
       "name": "Firebird Woloska: codziennie 01:00",
-      "template": "Firebird: kopia bazy Woloska",
+      "template": "[Bazy danych] Kopia Woloska",
       "cron": "0 1 * * *",
       "owner": "m2ransible01"
     }
+  ],
+  "views": [
+    "Bazy danych",
+    "KlinikaXP",
+    "Windows",
+    "Drukarki",
+    "AD",
+    "Linux",
+    "Proxmox",
+    "QNAP"
   ]
 }

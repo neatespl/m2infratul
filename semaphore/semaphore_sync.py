@@ -50,6 +50,8 @@ def export(name):
     envs = {e["id"]: e for e in call("GET", f"/project/{pid}/environment")}
     tpls = sorted(call("GET", f"/project/{pid}/templates"), key=lambda t: t["id"])
     tname = {t["id"]: t["name"] for t in tpls}
+    vlist = sorted((v for v in call("GET", f"/project/{pid}/views") if v["title"] != "All"), key=lambda v: v["position"])
+    views = {v["id"]: v["title"] for v in vlist}
     out = {
         "project": name,
         "keys": [{"name": k["name"], "type": k["type"],
@@ -62,6 +64,7 @@ def export(name):
                          "repository": repos[i["repository_id"]]["name"] if i.get("repository_id") else None}
                         for i in invs.values()],
         "environments": [{"name": e["name"], "json": json.loads(e["json"] or "{}")} for e in envs.values()],
+        "views": [v["title"] for v in vlist],
         "templates": [],
         "schedules": [],
     }
@@ -73,6 +76,7 @@ def export(name):
             "environment": envs[d["environment_id"]]["name"] if d.get("environment_id") else None,
             "vaults": [keys[v["vault_key_id"]]["name"] for v in d.get("vaults") or []],
             "survey_vars": d.get("survey_vars") or [],
+            "view": views.get(d.get("view_id")),
         })
     for s in call("GET", f"/project/{pid}/schedules"):
         out["schedules"].append({"name": s["name"], "template": tname[s["template_id"]],
@@ -145,6 +149,13 @@ def apply(fname, instance):
             "name": e["name"], "project_id": pid, "json": json.dumps(e["json"]), "env": "{}"})
         log("srodowisko", e["name"], st)
 
+    # widoki = zakladki szablonow ("All" Semaphore tworzy sam)
+    vid = {}
+    cur = call("GET", f"{P}/views")
+    for n, v in enumerate(spec.get("views", []), 1):
+        vid[v], st = upsert(f"{P}/views", cur, {"title": v, "project_id": pid, "position": n}, key="title")
+        log("widok", v, st)
+
     tid = {}
     cur = call("GET", f"{P}/templates")
     for t in spec["templates"]:
@@ -152,12 +163,20 @@ def apply(fname, instance):
         obj = {"name": t["name"], "project_id": pid, "playbook": t["playbook"], "description": t["description"],
                "inventory_id": iid[t["inventory"]], "repository_id": rid[t["repository"]],
                "environment_id": env, "environment_ids": [env], "app": "ansible", "type": "",
-               "survey_vars": t["survey_vars"],
+               "survey_vars": t["survey_vars"], "view_id": vid.get(t.get("view")),
                "vaults": [{"vault_key_id": kid[v], "type": "password"} for v in t["vaults"]]}
+        # zmiana nazwy: szablon o starej nazwie ("dawniej") dostaje nowa - zostaje historia zadan i harmonogramy
+        if not any(x["name"] == t["name"] for x in cur):
+            for old in t.get("dawniej", []):
+                x = next((x for x in cur if x["name"] == old), None)
+                if x:
+                    x["name"] = t["name"]
+                    log("zmiana nazwy:", old, "->", t["name"])
+                    break
         tid[t["name"]], st = upsert(f"{P}/templates", cur, obj)
         if st == "upd":   # PUT nie zawsze zapisuje vaults/srodowisko - druga proba po pelnym GET
             d = call("GET", f"{P}/templates/{tid[t['name']]}")
-            d.update({k: obj[k] for k in ("environment_id", "environment_ids", "vaults", "survey_vars")})
+            d.update({k: obj[k] for k in ("name", "environment_id", "environment_ids", "vaults", "survey_vars", "view_id")})
             call("PUT", f"{P}/templates/{d['id']}", d)
         log("szablon", t["name"], st)
 

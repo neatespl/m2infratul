@@ -1,0 +1,94 @@
+# Serwis (konserwacja) bazy KlinikaXP - Semaphore "[Bazy danych] Serwis Radiowa / Woloska / TEST".
+# Zmienne: lok = R | W | T (srodowisko szablonu), tryb = auto | nocny | tygodniowy (ankieta, domyslnie auto).
+#   nocny:      transakcje (dlugo otwarte, odstep Next-OAT) + przeliczenie statystyk wszystkich indeksow
+#   tygodniowy: to co nocny + sweep + kontrola spojnosci online (tylko odczyt) + raport tabel i indeksow (gstat -r)
+#   auto:       tygodniowy w niedziele (fbs_dzien_pelny), w pozostale dni nocny
+# Nic nie zmienia w danych ani strukturze. Dziala lokalnie na serwerze (WinRM), wersje Firebird (3.0 / 2.5) wykrywa sam.
+# Blad = zadanie czerwone + mail z Semaphore. Ostrzezenie = zielone + wlasny mail. Tryb tygodniowy = zawsze mail z raportem.
+- name: Firebird - serwis bazy
+  hosts: "{{ fbs_cfg[lok].serwer }}"
+  gather_facts: false
+  vars_files: [../vars/fbserwis.yml]
+  vars:
+    c: "{{ fbs_cfg[lok] }}"
+    nazwa_lok: "{{ {'R': 'Radiowa', 'W': 'Woloska', 'T': 'TEST'}[lok] }}"
+  tasks:
+    - name: Lokalizacja i tryb
+      ansible.builtin.assert:
+        that:
+          - lok | default('') in fbs_cfg
+          - tryb | default('auto') in ['auto', 'nocny', 'tygodniowy']
+        fail_msg: "lok: R/W/T, tryb: auto/nocny/tygodniowy"
+        quiet: true
+
+    - name: Katalog historii (tylko SYSTEM i Administratorzy)
+      ansible.windows.win_powershell:
+        parameters: { Dir: "{{ fbs_katalog }}" }
+        script: |
+          param([string]$Dir)
+          $ErrorActionPreference = 'Stop'; $Ansible.Changed = $false
+          if (-not (Test-Path $Dir)) { New-Item -ItemType Directory -Path $Dir | Out-Null; $Ansible.Changed = $true }
+          $a = New-Object Security.AccessControl.DirectorySecurity
+          $a.SetAccessRuleProtection($true, $false)
+          $inh = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+          foreach ($s in 'S-1-5-18', 'S-1-5-32-544') {
+            $a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $s), 'FullControl', $inh, 'None', 'Allow'))) }
+          if ((Get-Acl $Dir).GetSecurityDescriptorSddlForm('Access') -ne $a.GetSecurityDescriptorSddlForm('Access')) {
+            Set-Acl -Path $Dir -AclObject $a; $Ansible.Changed = $true }
+
+    - name: Serwis bazy
+      ansible.windows.win_powershell:
+        script: "{{ lookup('file', '../files/fbserwis/serwis.ps1') }}"
+        parameters:
+          Baza: "{{ c.baza }}"
+          Dane: "{{ fbs_dane }}"
+          Fb3Dir: "{{ fbs_fb3_dir }}"
+          Fb25Dir: "{{ fbs_fb25_dir }}"
+          Katalog: "{{ fbs_katalog }}"
+          Haslo3: "{{ lookup('vars', c.haslo_fb3_var, default='') }}"
+          Haslo25: "{{ lookup('vars', c.haslo_fb25_var, default='') }}"
+          Tryb: "{{ tryb | default('auto') }}"
+          DzienPelny: "{{ fbs_dzien_pelny }}"
+          TransGodz: "{{ fbs_transakcja_godz }}"
+          OdstepOst: "{{ fbs_odstep_ost }}"
+          WersjeProc: "{{ fbs_wersje_proc }}"
+          WzrostProc: "{{ fbs_wzrost_proc }}"
+      register: r
+      no_log: true
+
+    - name: Wynik
+      ansible.builtin.set_fact:
+        s: "{{ r.output | last }}"
+      when: r.output | default([]) | length > 0
+
+    - name: Raport
+      ansible.builtin.debug:
+        msg: "{{ lookup('template', playbook_dir ~ '/../files/fbserwis/raport.txt.j2').splitlines() if s is defined else r.error | default(r.msg | default('brak wyniku')) }}"
+
+    - name: Blad wykonania skryptu
+      ansible.builtin.fail:
+        msg: "Skrypt serwisu nie zwrocil wyniku - szczegoly wyzej"
+      when: s is not defined
+
+    - name: E-mail z raportem (tygodniowy zawsze, nocny tylko przy ostrzezeniu)
+      community.general.mail:
+        host: "{{ fbs_mail.host }}"
+        port: "{{ fbs_mail.port }}"
+        secure: always
+        username: "{{ fbs_mail.od }}"
+        password: "{{ vault_smtp_alert_password }}"
+        from: "Semaphore M2 <{{ fbs_mail.od }}>"
+        to: "{{ fbs_mail.do }}"
+        charset: utf-8
+        subject: "[{{ 'BLAD' if s.bledy else ('OSTRZEZENIE' if s.ostrzezenia else 'OK') }}] Serwis bazy {{ s.baza }} ({{ s.tryb }}) {{ s.start }}"
+        body: "{{ lookup('template', playbook_dir ~ '/../files/fbserwis/raport.txt.j2') }}"
+      delegate_to: localhost
+      become: false
+      no_log: true
+      ignore_errors: true
+      when: s.tryb == 'tygodniowy' or s.ostrzezenia | length > 0 or s.bledy | length > 0
+
+    - name: Bledy serwisu = zadanie czerwone
+      ansible.builtin.fail:
+        msg: "{{ s.bledy }}"
+      when: s.bledy | length > 0
