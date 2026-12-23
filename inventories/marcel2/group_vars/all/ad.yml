@@ -24,3 +24,8 @@ kxp_okno_od: "20:30"    # od tej godziny: serwery bez "wymus", zamykanie uruchom
 kxp_okno_do: "06:00"
 # "Zmiana autoryzacji Kliniki XP" (instalator od producenta) - plik na serwerze Semaphore, POZA repozytorium
 kxp_autoryzacja_plik: /var/tmp/m2-pliki/autoryzacja.exe
+# budzenie przed instalacja (ankieta wol): ponowne WoL po N min, potem co najmniej M min czekania
+aut_wol_ponow_min: 15
+aut_wol_czekaj2_min: 5
+# raport mailem (ankieta raport) - adresaci, lista po przecinku (mozna nadpisac zmienna raport_do)
+aut_raport_do: it@marcel2.pl

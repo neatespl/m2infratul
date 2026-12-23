@@ -99,4 +99,4 @@ fb3_mac_start:
   g4bt102: [C8:1F:66:26:55:10]
   m2rtest02: [BC:24:11:DE:F4:6C]
 # raport mailem - konto SMTP jak powiadomienia Semaphore (haslo vault_smtp_alert_password)
-fb3_mail: { host: poczta.o2.pl, port: 465, od: neates_pl@tlen.pl, do: it@marcel2.pl }
+fb3_mail: { host: mail-serwer39551.lh.pl, port: 465, od: it@marcel2.pl, do: it@marcel2.pl }

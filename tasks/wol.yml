@@ -1,0 +1,26 @@
+# Wake-on-LAN (magic packet UDP 9) dla listy komputerow. Wejscie: wol_cele (nazwy hostow), wol_macs (slownik host -> [MAC]),
+# wol_adresy (adresy rozgloszeniowe). Uruchamiac na localhost (m2ransible01).
+- name: Magic packet ({{ wol_cele | length }} komp.) na {{ wol_adresy | join(', ') }}
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import socket, sys, time
+        adresy, macs = sys.argv[1].split(','), [m for m in sys.argv[2].split(',') if m]
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for _ in range(3):
+            for m in macs:
+                p = b'\xff' * 6 + bytes.fromhex(m.replace(':', '').replace('-', '')) * 16
+                for a in adresy: s.sendto(p, (a, 9))
+            time.sleep(1)
+        print(len(macs), 'MAC ->', adresy)
+      - "{{ wol_adresy | join(',') }}"
+      - "{{ wol_cele | select('in', wol_macs) | map('extract', wol_macs) | flatten | join(',') }}"
+  when: wol_cele | select('in', wol_macs) | list | length > 0
+  changed_when: true
+
+- name: Bez adresu MAC (nie da sie obudzic)
+  ansible.builtin.debug:
+    msg: "{{ wol_cele | reject('in', wol_macs) | list }}"
+  when: wol_cele | reject('in', wol_macs) | list | length > 0

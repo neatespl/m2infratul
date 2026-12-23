@@ -433,7 +433,7 @@
     {
       "name": "[KlinikaXP] Zmiana autoryzacji",
       "playbook": "playbooks/klinikaxp-autoryzacja.yml",
-      "description": "Instalator 'Zmiana autoryzacji Kliniki XP' (plik /var/tmp/m2-pliki/autoryzacja.exe na serwerze Semaphore) na komputerach lokalizacji. Od 20:30 zamyka uruchomiona KlinikaXP, wczesniej taki komputer pomija. Raport: ZAINSTALOWANO / JUZ BYLO / NIE ZAINSTALOWANO / POMINIETY.",
+      "description": "Instalator 'Zmiana autoryzacji Kliniki XP' (plik /var/tmp/m2-pliki/autoryzacja.exe na serwerze Semaphore) na komputerach lokalizacji, wszystkie jednoczesnie. Opcja: najpierw Wake-on-LAN wylaczonych komputerow, po 15 min ponownie dla tych, ktore nie wstaly, i czekanie do 20:30. Od 20:30 zamyka uruchomiona KlinikaXP, wczesniej taki komputer pomija. Opcja: raport mailem (start, koniec, ile zaktualizowano, serwer, lista nieudanych). Raport: ZAINSTALOWANO / JUZ BYLO / NIE ZAINSTALOWANO / POMINIETY.",
       "inventory": "m2infratul",
       "repository": "m2infratul",
       "environment": "default",
@@ -482,6 +482,40 @@
         {
           "name": "powtorz",
           "title": "Instaluj ponownie takze tam, gdzie ten plik juz byl zainstalowany",
+          "description": "",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "wol",
+          "title": "Najpierw wlacz komputery (Wake-on-LAN, ponowienie po 15 min, czekanie do 20:30)",
+          "description": "",
+          "type": "enum",
+          "values": [
+            {
+              "name": "NIE",
+              "value": "false"
+            },
+            {
+              "name": "TAK",
+              "value": "true"
+            }
+          ],
+          "required": true
+        },
+        {
+          "name": "raport",
+          "title": "Raport mailem (adresaci: it@marcel2.pl)",
           "description": "",
           "type": "enum",
           "values": [

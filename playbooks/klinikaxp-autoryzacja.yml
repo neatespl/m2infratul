@@ -6,6 +6,11 @@
 #   serwery     - TAK: takze serwer KlinikaXP tej lokalizacji (M2RAPP01 / M2SRVAPP20)
 #   komputery   - tylko te komputery (nazwy, przecinki); puste = wszystkie z OU lokalizacji
 #   powtorz     - TAK: instaluj ponownie takze tam, gdzie ten sam plik byl juz zainstalowany
+#   wol         - TAK: najpierw budzi wylaczone komputery (Wake-on-LAN), po {{ aut_wol_ponow_min }} min budzi
+#                 ponownie te, ktore nie wstaly, i czeka do {{ kxp_okno_od }} (wtedy KlinikaXP jest zamykana)
+#   raport      - TAK: raport mailem (start, koniec, ile zaktualizowano, serwer, lista nieudanych);
+#                 adresaci: zmienna raport_do (lista po przecinku, domyslnie it@marcel2.pl)
+# Adresy MAC: plik fb3_mac_plik (wspolny z "Firebird 3 - klient"), uzupelniany przy kazdym przebiegu.
 # Na komputerze:
 #   - uruchomiona KlinikaXP: od {{ kxp_okno_od }} zamykana, wczesniej komputer pominiety
 #   - instalator: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG
@@ -14,7 +19,13 @@
 - name: Przygotowanie - plik, godzina i komputery z AD
   hosts: localhost
   gather_facts: false
+  vars_files: [../vars/firebird3.yml]
   tasks:
+    - name: Start
+      ansible.builtin.set_fact:
+        aut_start: "{{ now().strftime('%Y-%m-%d %H:%M') }}"
+        aut_mac: "{{ fb3_mac_start | combine(lookup('file', fb3_mac_plik, errors='ignore') | default('{}', true) | from_json) }}"
+
     - name: Plik instalatora na serwerze Semaphore
       ansible.builtin.stat:
         path: "{{ kxp_autoryzacja_plik }}"
@@ -61,6 +72,85 @@
       ansible.builtin.debug:
         msg: "Plik SHA256 {{ aut_sha }}; godzina {{ kxp_godzina }}; cele: {{ groups['aut_cele'] | default([]) | join(', ') }}"
 
+# ---------------------------------------------------------------- budzenie (ankieta wol)
+- name: Budzenie - kto jest wlaczony
+  hosts: aut_cele
+  gather_facts: false
+  tasks:
+    - name: WinRM (krotko)
+      ansible.builtin.wait_for_connection: { timeout: 20, sleep: 5 }
+      register: _on1
+      ignore_errors: true
+      ignore_unreachable: true
+      when: wol | default(false) | bool
+    - name: Stan
+      ansible.builtin.set_fact:
+        aut_wl: "{{ not ((_on1.failed | default(false)) or (_on1.unreachable | default(false))) }}"
+
+- name: Budzenie - Wake-on-LAN i czekanie na ponowienie
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  tasks:
+    - name: WoL
+      when: wol | default(false) | bool
+      block:
+        - name: Wylaczone (bez serwerow)
+          ansible.builtin.set_fact:
+            aut_spia: "{{ aut_spia | default([]) + [item] }}"
+          loop: "{{ groups['aut_cele'] | default([]) | reject('in', groups['kxp_serwery'] | default([])) | list }}"
+          when: not hostvars[item].aut_wl | bool
+        - name: Budzenie 1
+          ansible.builtin.include_tasks: ../tasks/wol.yml
+          vars: { wol_cele: "{{ aut_spia | default([]) }}", wol_macs: "{{ aut_mac }}", wol_adresy: "{{ fb3_cfg[aut_lok[0]].wol }}" }
+        - name: Czekam {{ aut_wol_ponow_min }} min na obudzone komputery
+          ansible.builtin.pause: { minutes: "{{ aut_wol_ponow_min }}" }
+          when: aut_spia | default([]) | length > 0
+
+- name: Budzenie - kto wstal
+  hosts: aut_cele
+  gather_facts: false
+  tasks:
+    - name: WinRM (krotko) - tylko budzone
+      ansible.builtin.wait_for_connection: { timeout: 20, sleep: 5 }
+      register: _on2
+      ignore_errors: true
+      ignore_unreachable: true
+      when: inventory_hostname in hostvars['localhost'].aut_spia | default([])
+    - name: Stan
+      ansible.builtin.set_fact:
+        aut_wl: true
+      when: (_on2 is not skipped) and not ((_on2.failed | default(false)) or (_on2.unreachable | default(false)))
+
+- name: Budzenie - ponowne WoL i czekanie do okna (kxp_okno_od)
+  hosts: localhost
+  gather_facts: false
+  vars_files: [../vars/firebird3.yml]
+  tasks:
+    - name: WoL 2
+      when: wol | default(false) | bool
+      block:
+        - name: Nadal wylaczone
+          ansible.builtin.set_fact:
+            aut_spia2: "{{ aut_spia2 | default([]) + [item] }}"
+          loop: "{{ aut_spia | default([]) }}"
+          when: not hostvars[item].aut_wl | bool
+        - name: Budzenie 2
+          ansible.builtin.include_tasks: ../tasks/wol.yml
+          vars: { wol_cele: "{{ aut_spia2 | default([]) }}", wol_macs: "{{ aut_mac }}", wol_adresy: "{{ fb3_cfg[aut_lok[0]].wol }}" }
+        - name: Czekanie do {{ kxp_okno_od }} (wtedy uruchomiona KlinikaXP jest zamykana), co najmniej {{ aut_wol_czekaj2_min }} min po budzeniu
+          ansible.builtin.pause:
+            seconds: "{{ [_do_okna | int, (aut_spia2 | default([]) | length > 0) | ternary(aut_wol_czekaj2_min * 60, 0)] | max }}"
+          vars:
+            _h: "{{ kxp_okno_od.split(':') }}"
+            _do_okna: "{{ [((now().replace(hour=_h[0] | int, minute=_h[1] | int, second=0, microsecond=0) - now()).total_seconds()) | int, 0] | max
+                          if now().strftime('%H:%M') >= '12:00' else 0 }}"
+          when: (_do_okna | int > 0) or (aut_spia2 | default([]) | length > 0)
+        - name: Okno po czekaniu
+          ansible.builtin.set_fact:
+            kxp_okno: "{{ now().strftime('%H:%M') >= kxp_okno_od or now().strftime('%H:%M') < kxp_okno_do }}"
+            kxp_godzina: "{{ now().strftime('%H:%M') }}"
+
 - name: Instalacja
   hosts: aut_cele
   gather_facts: false
@@ -79,12 +169,27 @@
 
     - name: Niedostepny
       ansible.builtin.set_fact:
-        aut_status: { stan: NIE ZAINSTALOWANO, opis: "niedostepny (wylaczony?): {{ _ping.msg | default('') | truncate(120) }}" }
+        aut_status:
+          stan: NIE ZAINSTALOWANO
+          opis: >-
+            {{ ('wylaczony - nie wlaczyl sie po 2x Wake-on-LAN' if inventory_hostname in hostvars['localhost'].aut_mac
+                else 'wylaczony - brak adresu MAC, nie da sie obudzic')
+               if inventory_hostname in hostvars['localhost'].aut_spia | default([])
+               else 'niedostepny (wylaczony?): ' ~ (_ping.msg | default('') | truncate(120)) }}
       when: (_ping.unreachable | default(false)) or (_ping.failed | default(false))
 
     - name: Koniec dla niedostepnego
       ansible.builtin.meta: end_host
       when: (_ping.unreachable | default(false)) or (_ping.failed | default(false))
+
+    - name: Adres MAC (do nastepnego budzenia)
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and $_.MediaType -eq '802.3' } |
+            ForEach-Object { $_.MacAddress -replace '-', ':' })
+      register: _mac
+      ignore_errors: true
 
     - name: Sprawdzenie (znacznik, KlinikaXP uruchomiona?)
       ansible.windows.win_powershell:
@@ -158,7 +263,24 @@
 - name: Raport
   hosts: localhost
   gather_facts: false
+  vars_files: [../vars/firebird3.yml]
   tasks:
+    - name: Koniec
+      ansible.builtin.set_fact:
+        aut_koniec: "{{ now().strftime('%Y-%m-%d %H:%M') }}"
+
+    - name: Zapis adresow MAC (do nastepnego budzenia)
+      ansible.builtin.copy:
+        dest: "{{ fb3_mac_plik }}"
+        content: "{{ aut_mac | combine(_nowe) | to_nice_json }}"
+        mode: "0600"
+      vars:
+        _h: "{{ groups['aut_cele'] | default([]) | select('in', hostvars) | list }}"
+        _nowe: >-
+          {{ dict(_h | zip(_h | map('extract', hostvars, ['_mac', 'output']) | map('default', [])))
+             | dict2items | selectattr('value') | items2dict }}
+      ignore_errors: true
+
     - name: Wyniki
       ansible.builtin.set_fact:
         _wyn: "{{ _wyn | default([]) + [{'host': item, 's': hostvars[item].aut_status | default({'stan': 'NIE ZAINSTALOWANO', 'opis': 'brak wyniku'})}] }}"
@@ -176,6 +298,57 @@
             {{ '%-16s %s' | format(r.host, r.s.opis) }}
           {% endfor %}
           {% endfor %}
+
+    - name: E-mail z raportem (ankieta raport)
+      community.general.mail:
+        host: "{{ fb3_mail.host }}"
+        port: "{{ fb3_mail.port }}"
+        secure: always
+        username: "{{ fb3_mail.od }}"
+        password: "{{ vault_smtp_alert_password }}"
+        from: "Semaphore M2 <{{ fb3_mail.od }}>"
+        to: "{{ (raport_do | default(aut_raport_do, true)).split(',') | map('trim') | select | list }}"
+        charset: utf-8
+        subject: >-
+          [{{ 'OK' if not _nie else 'UWAGA' }}] KlinikaXP - zmiana autoryzacji {{ _lok }}:
+          zaktualizowano {{ _ok | length }}/{{ _wyn | default([]) | length }}{{ ', SERWER: ' ~ _srv_txt if _srv else '' }}
+        body: |
+          Zmiana autoryzacji KlinikaXP - {{ _lok }}
+
+          Rozpoczeto:  {{ aut_start }}
+          Zakonczono:  {{ aut_koniec }}
+          Plik:        autoryzacja.exe (SHA-256 {{ aut_sha[:16] }}...)
+
+          Serwer:      {{ _srv_txt if _srv else 'nie obejmowal (ankieta serwery = NIE)' }}
+          Zaktualizowano komputerow: {{ _ok | length }} z {{ _wyn | default([]) | length }}{{ ' (w tym serwer)' if _srv and _srv[0].s.stan in ['ZAINSTALOWANO', 'JUZ BYLO'] else '' }}
+          {% if wol | default(false) | bool %}Budzenie (Wake-on-LAN): {{ hostvars['localhost'].aut_spia | default([]) | length }} wylaczonych, nie wstalo po 2 probach: {{ hostvars['localhost'].aut_spia2 | default([]) | length }}
+          {% endif %}
+
+          NIE UDALO SIE ({{ _nie | length }}):
+          {% for r in _nie | sort(attribute='host') %}
+            {{ '%-16s %s' | format(r.host | upper, r.s.opis) }}
+          {% else %}
+            brak - wszystko wykonane
+          {% endfor %}
+          {% if _pom %}
+
+          Pominiete ({{ _pom | length }}):
+          {% for r in _pom | sort(attribute='host') %}
+            {{ '%-16s %s' | format(r.host | upper, r.s.opis) }}
+          {% endfor %}
+          {% endif %}
+
+          Zadanie: Semaphore m2ransible01, "[KlinikaXP] Zmiana autoryzacji".
+      vars:
+        _lok: "{{ {'R': 'Radiowa', 'W': 'Woloska'}[aut_lok[0]] if aut_lok | length == 1 else 'Radiowa + Woloska' }}"
+        _ok: "{{ _wyn | default([]) | selectattr('s.stan', 'in', ['ZAINSTALOWANO', 'JUZ BYLO']) | list }}"
+        _nie: "{{ _wyn | default([]) | selectattr('s.stan', 'eq', 'NIE ZAINSTALOWANO') | list }}"
+        _pom: "{{ _wyn | default([]) | selectattr('s.stan', 'eq', 'POMINIETY') | list }}"
+        _srv: "{{ _wyn | default([]) | selectattr('host', 'in', groups['kxp_serwery'] | default([])) | list }}"
+        _srv_txt: "{{ _srv | map(attribute='host') | map('upper') | join(', ') }} - {{ _srv | map(attribute='s.stan') | join(', ') }}{{ (' (' ~ (_srv[0].s.opis | truncate(100)) ~ ')') if _srv and _srv[0].s.stan != 'ZAINSTALOWANO' else '' }}"
+      when: raport | default(false) | bool
+      no_log: true
+      ignore_errors: true
 
     - name: Nie wszystko sie wgralo
       ansible.builtin.fail:

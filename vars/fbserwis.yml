@@ -24,4 +24,4 @@ fbs_wzrost_proc: 25             # tabela urosla w tydzien o > N% (i > 10 000 rek
 # dzien pelnego serwisu w trybie "auto" (0 = niedziela, jak [DayOfWeek] w PowerShell)
 fbs_dzien_pelny: 0
 
-fbs_mail: { host: poczta.o2.pl, port: 465, od: neates_pl@tlen.pl, do: it@marcel2.pl }
+fbs_mail: { host: mail-serwer39551.lh.pl, port: 465, od: it@marcel2.pl, do: it@marcel2.pl }

@@ -1,5 +1,5 @@
 # Semaphore m2ransible01 - powiadomienia e-mail o nieudanych zadaniach (Semaphore: "Semaphore: powiadomienia e-mail").
-# Dopisuje do /etc/semaphore/config.json ustawienia SMTP (konto neates_pl@tlen.pl, poczta.o2.pl:465 SSL, haslo z vault).
+# Dopisuje do /etc/semaphore/config.json ustawienia SMTP (konto it@marcel2.pl, mail-serwer39551.lh.pl:465 SSL (dane: _kredki\MARCEL2\smtp-itmarcel2pl.txt), haslo z vault).
 # Kopia poprzedniego pliku: config.json.<data>~ (backup). Po zmianie restart Semaphore z opoznieniem 30 s
 # (zeby to zadanie zdazylo sie zakonczyc). Adresaci: uzytkownicy projektu z wlaczonymi alertami (uzytkownik "alerty" -> it@marcel2.pl).
 - name: Semaphore - e-mail
@@ -10,12 +10,12 @@
     sem_cfg: /etc/semaphore/config.json
     sem_email:
       email_alert: true
-      email_sender: neates_pl@tlen.pl
-      email_host: poczta.o2.pl
+      email_sender: it@marcel2.pl
+      email_host: mail-serwer39551.lh.pl
       email_port: "465"
       email_secure: true
       email_tls: true
-      email_username: neates_pl@tlen.pl
+      email_username: it@marcel2.pl
       email_password: "{{ vault_smtp_alert_password }}"
   tasks:
     - name: Obecna konfiguracja
