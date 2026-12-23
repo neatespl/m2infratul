@@ -1739,6 +1739,22 @@
         "QNAP: wyrownaj uprawnienia"
       ],
       "view": "QNAP"
+    },
+    {
+      "name": "[Semaphore] Powiadomienia e-mail",
+      "playbook": "playbooks/semaphore-email.yml",
+      "description": "Ustawia SMTP Semaphore w /etc/semaphore/config.json: nadawca it@marcel2.pl przez mail-serwer39551.lh.pl:465 (haslo z vault). Kopia poprzedniego pliku, restart Semaphore po 30 s - nie uruchamiac, gdy trwaja inne zadania. Alerty o nieudanych zadaniach -> uzytkownik alerty (it@marcel2.pl).",
+      "inventory": "m2infratul",
+      "repository": "m2infratul",
+      "environment": "default",
+      "vaults": [
+        "vault"
+      ],
+      "survey_vars": [],
+      "view": "Semaphore",
+      "dawniej": [
+        "Semaphore: powiadomienia e-mail"
+      ]
     }
   ],
   "schedules": [
@@ -1775,6 +1791,7 @@
     "AD",
     "Linux",
     "Proxmox",
-    "QNAP"
+    "QNAP",
+    "Semaphore"
   ]
 }
