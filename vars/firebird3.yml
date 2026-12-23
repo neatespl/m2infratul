@@ -97,6 +97,8 @@ fb3_mac_start:
   8szmjz1: [5C:F9:DD:EA:05:12]
   fd0p022: [C8:1F:66:AE:FF:49]
   g4bt102: [C8:1F:66:26:55:10]
+  2j4t102: [C8:1F:66:26:55:49]   # notatki 2026-12-07
+  jrht102: [C8:1F:66:28:F5:82]   # notatki 2026-12-07
   m2rtest02: [BC:24:11:DE:F4:6C]
 # raport mailem - konto SMTP jak powiadomienia Semaphore (haslo vault_smtp_alert_password)
 fb3_mail: { host: mail-serwer39551.lh.pl, port: 465, od: it@marcel2.pl, do: it@marcel2.pl }
