@@ -10,7 +10,9 @@
   tasks:
     - name: Parametry
       ansible.builtin.assert:
-        that: [lok | default('') in ['R', 'W'], tryb | default('sprawdz') in ['sprawdz', 'napraw']]
+        that:
+          - lok | default('') in ['R', 'W']
+          - tryb | default('sprawdz') in ['sprawdz', 'napraw']
         quiet: true
 
     - name: Naprawa ({{ tryb | default('sprawdz') }})
