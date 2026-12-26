@@ -63,7 +63,7 @@ SELECT 'G|'||TRIM(d.RDB`$DEPENDED_ON_NAME) FROM RDB`$TRIGGERS tr JOIN RDB`$DEPEN
   foreach ($kk in @($k | Where-Object { $_ -like 'K|*' })) {
     $cols = ($kk -split ' ')[-1]
     if ($cols -notmatch ',') { $m = Invoke-FbSql "SELECT 'X|'||MAX(`"$cols`"+0)||' n='||COUNT(*) FROM WIZLABM;"; $wynik.diag += "MAX($cols) = $(Get-Val $m 'X')" } }
-  $wynik.diag += @(Invoke-FbSql 'SET LIST ON; SELECT * FROM WIZLABM WHERE WIZ_ID = 10316044;')
+  $wynik.diag += @(Invoke-FbSql "SELECT 'N|'||COUNT(*) FROM WIZLABM WHERE WIZ_ID+0 = 10316044;`nSELECT 'I|'||COUNT(*) FROM WIZLABM WHERE WIZ_ID = 10316044;`nSELECT 'S|'||COUNT(*) FROM WIZLABM WHERE WIZ_ID BETWEEN 10316040 AND 10316050;`nSET BLOB ALL;`nSELECT 'Z|'||RDB`$TRIGGER_SOURCE FROM RDB`$TRIGGERS WHERE RDB`$TRIGGER_NAME = 'WIZLABM_BIU0';")
   [pscustomobject]$wynik; return
 }
 if ($Tryb -ne 'napraw') { [pscustomobject]$wynik; return }
