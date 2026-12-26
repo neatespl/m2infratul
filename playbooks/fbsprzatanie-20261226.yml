@@ -1,0 +1,40 @@
+# JEDNORAZOWE (do usuniecia po wykonaniu): sprzatanie plikow roboczych z 26.12.2026 w katalogu Data KlinikaXP.
+# Zostaja tylko kopie sprzed naprawy: <BAZA>-przed-naprawa-20261226-HHMM.fbk (+ .log). tryb = lista | usun
+- name: KlinikaXP - sprzatanie plikow z 26.12
+  hosts: "{{ fbs_cfg[lok].serwer }}"
+  gather_facts: false
+  vars_files: [../vars/fbserwis.yml]
+  tasks:
+    - name: Parametry
+      ansible.builtin.assert:
+        that:
+          - lok | default('') in ['R', 'W']
+          - tryb | default('lista') in ['lista', 'usun']
+        quiet: true
+
+    - name: Pliki z 26.12
+      ansible.windows.win_find:
+        paths: "{{ fbs_dane }}"
+        patterns: ['^{{ fbs_cfg[lok].baza }}-.*20261226.*$']
+        use_regex: true
+      register: f
+
+    - name: Do usuniecia / zostaja
+      ansible.builtin.set_fact:
+        usun: "{{ f.files | rejectattr('filename', 'search', '-przed-naprawa-20261226-[0-9]{4}\\.fbk') | list }}"
+        zostaja: "{{ f.files | selectattr('filename', 'search', '-przed-naprawa-20261226-[0-9]{4}\\.fbk') | map(attribute='filename') | list }}"
+
+    - name: Lista
+      ansible.builtin.debug:
+        msg:
+          zostaja: "{{ zostaja }}"
+          usun: "{{ usun | map(attribute='filename') | list }}"
+          usun_MB: "{{ ((usun | map(attribute='size') | sum) / 1048576) | round | int }}"
+
+    - name: Usuwanie
+      ansible.windows.win_file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ usun }}"
+      loop_control: { label: "{{ item.filename }}" }
+      when: tryb | default('lista') == 'usun'
