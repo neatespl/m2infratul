@@ -12,7 +12,7 @@
       ansible.builtin.assert:
         that:
           - lok | default('') in ['R', 'W']
-          - tryb | default('sprawdz') in ['sprawdz', 'napraw']
+          - tryb | default('sprawdz') in ['sprawdz', 'napraw', 'diag']
         quiet: true
 
     - name: Naprawa ({{ tryb | default('sprawdz') }})

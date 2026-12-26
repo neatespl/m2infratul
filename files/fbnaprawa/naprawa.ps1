@@ -49,6 +49,23 @@ $st = [ordered]@{ polaczenia = [int](Get-Val $s 'P'); skad = (Get-Val $s 'H'); l
                   wizlabd_10643131 = [int](Get-Val $s 'A'); fado_wiersz = [int](Get-Val $s 'F'); fado_naglowek = [int](Get-Val $s 'M'); fado_wizyta = [int](Get-Val $s 'Z')
                   customer_pusty = [int](Get-Val $s 'C') }
 $wynik = [ordered]@{ tryb = $Tryb; przed = $st; kopia = $null; zmiany = @(); pliki = @(); po = $null }
+if ($Tryb -eq 'diag') {
+  # klucz glowny/unikalne WIZLABM, generator z wyzwalacza, wartosc generatora vs MAX
+  $k = Invoke-FbSql @"
+SELECT 'K|'||TRIM(rc.RDB`$CONSTRAINT_NAME)||' '||TRIM(rc.RDB`$CONSTRAINT_TYPE)||' '||LIST(TRIM(s.RDB`$FIELD_NAME),',') FROM RDB`$RELATION_CONSTRAINTS rc JOIN RDB`$INDEX_SEGMENTS s ON s.RDB`$INDEX_NAME = rc.RDB`$INDEX_NAME WHERE rc.RDB`$RELATION_NAME = 'WIZLABM' AND rc.RDB`$CONSTRAINT_TYPE IN ('PRIMARY KEY','UNIQUE') GROUP BY rc.RDB`$CONSTRAINT_NAME, rc.RDB`$CONSTRAINT_TYPE;
+SELECT 'T|'||TRIM(tr.RDB`$TRIGGER_NAME)||' typ '||tr.RDB`$TRIGGER_TYPE||' aktywny '||(1-COALESCE(tr.RDB`$TRIGGER_INACTIVE,0)) FROM RDB`$TRIGGERS tr WHERE tr.RDB`$RELATION_NAME = 'WIZLABM';
+SELECT 'G|'||TRIM(d.RDB`$DEPENDED_ON_NAME) FROM RDB`$TRIGGERS tr JOIN RDB`$DEPENDENCIES d ON d.RDB`$DEPENDENT_NAME = tr.RDB`$TRIGGER_NAME AND d.RDB`$DEPENDED_ON_TYPE = 14 WHERE tr.RDB`$RELATION_NAME = 'WIZLABM';
+"@
+  Assert-Ok $k 'diag'
+  $wynik.diag = @($k | Where-Object { $_ -match '^[KTG]\|' })
+  foreach ($gn in @($k | Where-Object { $_ -like 'G|*' } | ForEach-Object { $_.Substring(2) })) {
+    $v = Invoke-FbSql "SELECT 'V|'||GEN_ID(`"$gn`", 0) FROM RDB`$DATABASE;"; $wynik.diag += "generator $gn = $(Get-Val $v 'V')" }
+  foreach ($kk in @($k | Where-Object { $_ -like 'K|*' })) {
+    $cols = ($kk -split ' ')[-1]
+    if ($cols -notmatch ',') { $m = Invoke-FbSql "SELECT 'X|'||MAX(`"$cols`"+0)||' n='||COUNT(*) FROM WIZLABM;"; $wynik.diag += "MAX($cols) = $(Get-Val $m 'X')" } }
+  $wynik.diag += @(Invoke-FbSql 'SET LIST ON; SELECT * FROM WIZLABM WHERE WIZ_ID = 10316044;')
+  [pscustomobject]$wynik; return
+}
 if ($Tryb -ne 'napraw') { [pscustomobject]$wynik; return }
 
 # --- KlinikaXP na serwerze (np. rozlaczona sesja RDP): od 20:30 zamykana, wczesniej stop
