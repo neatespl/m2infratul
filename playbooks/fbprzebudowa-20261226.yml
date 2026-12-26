@@ -9,7 +9,8 @@
   tasks:
     - name: Parametry
       ansible.builtin.assert:
-        that: [tryb | default('sprawdz') in ['sprawdz', 'przebuduj']]
+        that:
+          - tryb | default('sprawdz') in ['sprawdz', 'przebuduj']
         quiet: true
 
     - name: Przebudowa ({{ tryb | default('sprawdz') }})
