@@ -51,6 +51,17 @@ $st = [ordered]@{ polaczenia = [int](Get-Val $s 'P'); skad = (Get-Val $s 'H'); l
 $wynik = [ordered]@{ tryb = $Tryb; przed = $st; kopia = $null; zmiany = @(); pliki = @(); po = $null }
 if ($Tryb -ne 'napraw') { [pscustomobject]$wynik; return }
 
+# --- KlinikaXP na serwerze (np. rozlaczona sesja RDP): od 20:30 zamykana, wczesniej stop
+$proc = @(Get-Process | Where-Object { $_.Path -like 'C:\BRI\*' })
+if ($proc) {
+  if ((Get-Date -Format 'HH:mm') -lt '20:30') { throw "Na serwerze dziala KlinikaXP ($($proc.Count) proc.) - przed 20:30 nie zamykam" }
+  $proc | Stop-Process -Force; Start-Sleep -Seconds 10
+  $wynik.zmiany += "zamknieto KlinikaXP na serwerze ($($proc.Count) proc.)"; Write-Dziennik "zamknieto KlinikaXP na serwerze ($($proc.Count) proc.)"
+  $s2 = Invoke-FbSql "SELECT 'P|'||COUNT(*) FROM MON`$ATTACHMENTS WHERE MON`$ATTACHMENT_ID<>CURRENT_CONNECTION AND MON`$REMOTE_PROCESS IS NOT NULL;
+SELECT 'H|'||LIST(DISTINCT COALESCE(MON`$REMOTE_ADDRESS,'?'),' ') FROM MON`$ATTACHMENTS WHERE MON`$ATTACHMENT_ID<>CURRENT_CONNECTION AND MON`$REMOTE_PROCESS IS NOT NULL;"
+  Assert-Ok $s2 'polaczenia po zamknieciu'
+  $st.polaczenia = [int](Get-Val $s2 'P'); $st.skad = Get-Val $s2 'H'
+}
 # --- warunki bezpieczenstwa (przed jakakolwiek zmiana)
 if ($st.polaczenia -gt 0) { throw "Baza ma $($st.polaczenia) polaczen ($($st.skad)) - zamknij KlinikaXP na wszystkich komputerach" }
 if (Get-Process klinika -ErrorAction SilentlyContinue) { throw 'Na serwerze dziala KlinikaXP (klinika.exe) - zamknij program' }
