@@ -1,5 +1,5 @@
 # Firebird 3 - klient na stanowiskach (Semaphore: "Firebird 3: klient na stanowiskach").
-# Ankieta: lok = T (test: M2RTEST02) | R (Radiowa, komputery z AD) | W (Woloska, komputery z AD)
+# Ankieta: lok = R (Radiowa, komputery z AD) | W (Woloska, komputery z AD)
 #          komputery = opcjonalnie tylko te (nazwy po przecinku)
 # Kolejnosc:
 #   1. lista komputerow (AD albo T), instalator Firebird 3 x64 (pobrany na m2ransible01, kontrola SHA-256)
