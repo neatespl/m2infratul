@@ -1,6 +1,6 @@
 # Kopie Firebird (playbooks/fbkopia.yml). Hasla: vault_firebird_sysdba_password, vault_svc_fbkopia_password.
 fbk_cfg:
-  R: { app: m2rapp01,   host_app: M2RAPP01,   baza: RADIOWA, pbs: m2pbs01, qnap: qradiowa, udzial: Backup, fb: 25 }
+  R: { app: m2rapp01,   host_app: M2RAPP01,   baza: RADIOWA, pbs: m2pbs01, qnap: qradiowa, udzial: Backup, fb: 3 }    # FB 3.0.14 od 27.12
   W: { app: m2srvapp20, host_app: M2SRVAPP20, baza: WOLOSKA, pbs: m2pbs02, qnap: qwoloska, udzial: BACKUP, fb: 3 }   # FB 3.0.14 od 27.12
 fbk_svc: svc-fbkopia
 fbk_domain_nb: MARCEL2VET
