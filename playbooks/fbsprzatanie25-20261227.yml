@@ -1,0 +1,20 @@
+# JEDNORAZOWE 27.12.2026: usuniecie narzedzi Firebird 2.5 (/opt/firebird25) z PBS po przejsciu R i W na FB 3.0.14.
+# Do usuniecia z repo po wykonaniu.
+- hosts: m2pbs01,m2pbs02
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Firebird 3 na miejscu (warunek)
+      ansible.builtin.command: /opt/firebird3/bin/gbak -z
+      environment: { FIREBIRD: /opt/firebird3, LD_LIBRARY_PATH: /opt/firebird3/lib }
+      register: fb3
+      changed_when: false
+      failed_when: "'3.0' not in fb3.stdout"
+    - name: Rozmiar /opt/firebird25
+      ansible.builtin.command: du -sh /opt/firebird25
+      register: du
+      changed_when: false
+      failed_when: false
+    - name: Usuniecie /opt/firebird25
+      ansible.builtin.file: { path: /opt/firebird25, state: absent }
+    - ansible.builtin.debug: { msg: "{{ inventory_hostname }}: {{ du.stdout | default(du.stderr) }} -> usunieto; FB3: {{ fb3.stdout_lines[0] | default('') }}" }
