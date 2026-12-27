@@ -4,7 +4,7 @@
 # Przebieg:
 #  1. serwer APP: gbak -b lokalnie (szybko, ~12 min) do C:\FBCopy (udzial FBCopy$: Administratorzy + svc-fbkopia)
 #  2. PBS: pobiera .fbk przez SMB (konto svc-fbkopia), porownuje SHA-256 z policzonym na APP, kasuje plik na APP
-#  3. PBS: TEST ODTWORZENIA gbak -c (Firebird 2.5 embedded w /opt/firebird25) - kopia nieodtwarzalna = blad
+#  3. PBS: TEST ODTWORZENIA gbak -c (Firebird embedded wg wersji serwera: /opt/firebird25 albo /opt/firebird3) - kopia nieodtwarzalna = blad
 #  4. PBS: 7z (LZMA2, -mx5, 2 watki - PBS jest slaby) + test archiwum
 #  5. wysylka na QNAP lokalizacji: KlinikaXP\Backup_codzienny (+ _miesieczny 1. dnia mies., _roczny 1 stycznia, _wspolny)
 #     QNAP robi dalej rsync do drugiej lokalizacji (bez zmian)
@@ -62,13 +62,14 @@
       ansible.windows.win_powershell:
         parameters:
           Dir: "{{ fbk_win_dir }}"
-          Bin: "{{ fbk_gbak_win }}"
+          Bin: "{{ fbk_gbak_win[fbk_cfg[lok].fb | default(25)] }}"
           Db: "{{ fbk_db_dir }}\\{{ fbk_cfg[lok].baza }}.FDB"
+          Polacz: "{{ 'localhost:' if (fbk_cfg[lok].fb | default(25)) == 3 else '' }}"
           Name: "{{ fbk_cfg[lok].host_app }}_{{ fbk_cfg[lok].baza }}_backup"
           Pw: "{{ vault_firebird_sysdba_password }}"
           Reuse: "{{ bez_gbak | default(false) | bool }}"
         script: |
-          param([string]$Dir, [string]$Bin, [string]$Db, [string]$Name, [string]$Pw, [bool]$Reuse)
+          param([string]$Dir, [string]$Bin, [string]$Db, [string]$Polacz, [string]$Name, [string]$Pw, [bool]$Reuse)
           $ErrorActionPreference = 'Stop'
           foreach ($p in @($Bin, $Db)) { if (-not (Test-Path -LiteralPath $p)) { throw "Brak: $p" } }
           $dbLen = (Get-Item -LiteralPath $Db).Length
@@ -88,7 +89,7 @@
           $out = Join-Path $Dir ('{0}_{1}.fbk' -f $Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
           $env:ISC_USER = 'SYSDBA'; $env:ISC_PASSWORD = $Pw
           $t = [Diagnostics.Stopwatch]::StartNew()
-          $log = & $Bin -b $Db $out 2>&1
+          $log = & $Bin -b "$Polacz$Db" $out 2>&1
           $rc = $LASTEXITCODE
           Remove-Item Env:ISC_PASSWORD
           if ($rc -ne 0 -or -not (Test-Path $out)) { Remove-Item $out -Force -ErrorAction SilentlyContinue; throw "gbak kod $rc : $($log -join ' | ')" }
@@ -110,12 +111,13 @@
   vars:
     k_app: "{{ hostvars[fbk_cfg[lok].app].fbk_gbak.output[0] }}"
     c: "{{ fbk_cfg[lok] }}"
+    fbdir: "/opt/firebird{{ fbk_cfg[lok].fb | default(25) }}"
     fb_env:
-      FIREBIRD: /opt/firebird25
-      LD_LIBRARY_PATH: /opt/firebird25/lib
+      FIREBIRD: "{{ fbdir }}"
+      LD_LIBRARY_PATH: "{{ fbdir }}/lib"
       FIREBIRD_LOCK: /var/lib/fbkopia/lock
       FIREBIRD_TMP: /var/lib/fbkopia/praca
-      # lokalna baza uzytkownikow /opt/firebird25/security2.fdb (domyslne konto, bez nasluchu sieciowego) - tylko test odtworzenia
+      # embedded (lokalny plik, domyslne konto, bez nasluchu sieciowego) - tylko test odtworzenia
       ISC_USER: SYSDBA
       ISC_PASSWORD: masterkey
   tasks:
@@ -125,8 +127,8 @@
         state: present
         cache_valid_time: 86400
 
-    - name: Klient Firebird 2.5 (embedded) w /opt/firebird25 - bez uslugi serwera
-      ansible.builtin.include_tasks: ../tasks/firebird25-klient.yml
+    - name: Klient Firebird {{ fbk_cfg[lok].fb | default(25) }} (embedded) w {{ fbdir }} - bez uslugi serwera
+      ansible.builtin.include_tasks: "../tasks/firebird{{ fbk_cfg[lok].fb | default(25) }}-klient.yml"
 
     - name: Katalogi robocze
       ansible.builtin.file: { path: "{{ item }}", state: directory, mode: "0700" }
@@ -188,11 +190,11 @@
           ansible.builtin.shell: |
             cd /var/lib/fbkopia/praca; rm -f test.fdb
             t=$(date +%s)
-            if /opt/firebird25/bin/gbak -c '{{ k.name }}' test.fdb 2>blad.txt; then
+            if "$FIREBIRD/bin/gbak" -c '{{ k.name }}' test.fdb 2>blad.txt; then
               echo "odtworzenie OK w $(( $(date +%s) - t )) s, baza testowa $(du -m test.fdb | cut -f1) MB"; rm -f test.fdb blad.txt; exit 0; fi
             echo "UWAGA: zwykle odtworzenie NIEUDANE: $(tr '\n' ' ' < blad.txt | cut -c1-400)"
             rm -f test.fdb
-            if /opt/firebird25/bin/gbak -c -i '{{ k.name }}' test.fdb 2>blad.txt; then
+            if "$FIREBIRD/bin/gbak" -c -i '{{ k.name }}' test.fdb 2>blad.txt; then
               echo "odtworzenie z wylaczonymi indeksami (-i) OK - dane kompletne, ale BAZA PRODUKCYJNA WYMAGA NAPRAWY (kopia i tak wyslana)"
               rm -f blad.txt; exit 3; fi   # test.fdb zostaje do diagnozy (usuwana po niej)
             echo "BLAD: odtworzenie nieudane takze z -i: $(tr '\n' ' ' < blad.txt | cut -c1-400)"; rm -f test.fdb blad.txt; exit 1

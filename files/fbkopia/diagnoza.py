@@ -9,7 +9,7 @@
 # Wynik: JSON na stdout. Uzycie: diagnoza.py <test.fdb> [TABELA.KOLUMNA ...]
 import json, os, subprocess, sys, tempfile, time
 
-ISQL = '/opt/firebird25/bin/isql'
+ISQL = os.path.join(os.environ.get('FIREBIRD', '/opt/firebird25'), 'bin', 'isql')
 DB = sys.argv[1]
 DODATKOWE = [a.split('.', 1) for a in sys.argv[2:] if '.' in a]
 PRZYKLADY = 10

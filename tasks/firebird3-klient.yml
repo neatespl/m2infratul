@@ -1,0 +1,31 @@
+# Klient Firebird 3.0.14 w /opt/firebird3 (gbak/isql + embedded libEngine12 do testu odtworzenia baz FB3).
+# Bez instalatora i bez uslugi serwera. Oficjalny tarball wymaga libtommath.so.0 (Debian 9) i libncurses.so.5/libtinfo.so.5
+# (Debian 12) - kopiowane do /opt/firebird3/lib. Sprawdzone na pbs02 (Debian 13) 27.12.2026.
+- name: Czy klient Firebird 3 jest zainstalowany
+  ansible.builtin.stat: { path: /opt/firebird3/lib/libtommath.so.0 }
+  register: fb3
+
+- name: Instalacja klienta Firebird 3
+  when: not fb3.stat.exists
+  block:
+    - name: Pobranie (sprawdzana suma SHA-256)
+      ansible.builtin.get_url: { url: "{{ fbk_fb3_url }}", dest: /root/fb3.tgz, checksum: "sha256:{{ fbk_fb3_sha256 }}", mode: "0600" }
+    - name: Pobranie libtommath0, libncurses5, libtinfo5
+      ansible.builtin.get_url: { url: "{{ item.url }}", dest: "/root/{{ item.url | basename }}", checksum: "sha256:{{ item.sha256 }}", mode: "0600" }
+      loop: "{{ fbk_ncurses_debs + [fbk_tommath_deb] }}"
+    - name: Rozpakowanie do /opt/firebird3
+      ansible.builtin.shell: |
+        set -e; t=$(mktemp -d); cd $t
+        tar xzf /root/fb3.tgz
+        mkdir -p /opt/firebird3
+        tar xzf Firebird-*/buildroot.tar.gz -C /opt/firebird3 --strip-components=3 ./opt/firebird
+        for d in /root/libncurses5_*.deb /root/libtinfo5_*.deb /root/libtommath0_*.deb; do dpkg-deb -x $d x; done
+        find x \( -name "libncurses.so.5*" -o -name "libtinfo.so.5*" -o -name "libtommath.so.0*" \) -exec cp -a {} /opt/firebird3/lib/ \;
+        chown -R root:root /opt/firebird3; chmod -R go-w /opt/firebird3
+        cd /; rm -rf $t /root/fb3.tgz /root/libncurses5_*.deb /root/libtinfo5_*.deb /root/libtommath0_*.deb
+
+- name: Kontrola
+  ansible.builtin.shell: LD_LIBRARY_PATH=/opt/firebird3/lib FIREBIRD=/opt/firebird3 /opt/firebird3/bin/gbak -z 2>&1 | head -1
+  register: fbv
+  changed_when: false
+  failed_when: "'3.0' not in fbv.stdout"
