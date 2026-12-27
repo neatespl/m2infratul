@@ -1,0 +1,17 @@
+# JEDNORAZOWE 27.12.2026: pozostalosci testow migracji Firebird 3 na PBS (katalogi testowe, kopie VM200/201). Do usuniecia z repo po wykonaniu.
+- hosts: m2pbs01,m2pbs02
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Katalogi testowe
+      ansible.builtin.shell: |
+        for d in /var/lib/fbtest /var/tmp/fb3test; do [ -e "$d" ] && { echo "$d $(du -sh $d | cut -f1) -> usunieto"; rm -rf "$d"; }; done; true
+      register: k
+    - name: Kopie VM200/201 w magazynach PBS (tylko lista)
+      ansible.builtin.shell: |
+        for s in $(proxmox-backup-manager datastore list --output-format json | python3 -c 'import json,sys;[print(d["path"]) for d in json.load(sys.stdin)]'); do
+          for n in "$s"/vm/200 "$s"/vm/201 "$s"/*/vm/200 "$s"/*/vm/201 "$s"/ns/*/vm/200 "$s"/ns/*/vm/201; do [ -d "$n" ] && echo "$n $(ls $n | wc -l) kopii"; done
+        done; true
+      register: p
+      changed_when: false
+    - ansible.builtin.debug: { msg: "{{ inventory_hostname }}: {{ k.stdout_lines + p.stdout_lines }}" }
