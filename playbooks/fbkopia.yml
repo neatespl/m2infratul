@@ -89,7 +89,9 @@
           $out = Join-Path $Dir ('{0}_{1}.fbk' -f $Name, (Get-Date -Format 'yyyyMMdd-HHmmss'))
           $env:ISC_USER = 'SYSDBA'; $env:ISC_PASSWORD = $Pw
           $t = [Diagnostics.Stopwatch]::StartNew()
-          $log = & $Bin -b "$Polacz$Db" $out 2>&1
+          # FB3: przez usluge serwera (service_mgr) - szybko jak lokalnie; 2.5: jak dotad
+          $a = if ($Polacz) { @('-b', '-se', "${Polacz}service_mgr", $Db, $out) } else { @('-b', $Db, $out) }
+          $log = & $Bin @a 2>&1
           $rc = $LASTEXITCODE
           Remove-Item Env:ISC_PASSWORD
           if ($rc -ne 0 -or -not (Test-Path $out)) { Remove-Item $out -Force -ErrorAction SilentlyContinue; throw "gbak kod $rc : $($log -join ' | ')" }

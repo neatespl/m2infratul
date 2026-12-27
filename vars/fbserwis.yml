@@ -7,7 +7,7 @@
 fbs_cfg:
   T: { serwer: m2rtest01,  baza: M2RTEST01, haslo_fb3_var: vault_fb3_sysdba_test,    haslo_fb25_var: vault_fb3_sysdba_test }
   R: { serwer: m2rapp01,   baza: RADIOWA,   haslo_fb3_var: vault_fb3_sysdba_radiowa, haslo_fb25_var: vault_firebird_sysdba_password }
-  W: { serwer: m2srvapp20, baza: WOLOSKA,   haslo_fb3_var: vault_fb3_sysdba_woloska, haslo_fb25_var: vault_firebird_sysdba_password }
+  W: { serwer: m2srvapp20, baza: WOLOSKA,   haslo_fb3_var: vault_firebird_sysdba_password, haslo_fb25_var: vault_firebird_sysdba_password }
 
 fbs_dane: 'C:\BRI\KlinikaXP\Data'
 fbs_fb3_dir: 'C:\Program Files\Firebird\Firebird_3_0'
