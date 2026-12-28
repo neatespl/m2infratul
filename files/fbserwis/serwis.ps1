@@ -60,7 +60,7 @@ Krok 'Transakcje' {
   $q = "SELECT 'T|' || t.MON`$TRANSACTION_ID || '|' || CAST(t.MON`$TIMESTAMP AS VARCHAR(24)) || '|' || " +
        "COALESCE(TRIM(a.MON`$REMOTE_ADDRESS),'lokalnie') || '|' || COALESCE(TRIM(a.MON`$REMOTE_PROCESS),'') || '|' || " +
        "COALESCE(TRIM(a.MON`$USER),'') FROM MON`$TRANSACTIONS t JOIN MON`$ATTACHMENTS a ON a.MON`$ATTACHMENT_ID = t.MON`$ATTACHMENT_ID " +
-       "WHERE t.MON`$TIMESTAMP < DATEADD(-$TransGodz HOUR TO CURRENT_TIMESTAMP) AND a.MON`$ATTACHMENT_ID <> CURRENT_CONNECTION;"
+       "WHERE t.MON`$TIMESTAMP < DATEADD(-$TransGodz HOUR TO CURRENT_TIMESTAMP) AND a.MON`$ATTACHMENT_ID <> CURRENT_CONNECTION AND a.MON`$SYSTEM_FLAG = 0;"
   $dl = @(Sql $q | Where-Object { $_ -like 'T|*' })
   foreach ($l in $dl) { $p = $l -split '\|'
     $proc = if ("$($p[4])".Trim()) { Split-Path $p[4] -Leaf } else { '(proces nieznany)' }
