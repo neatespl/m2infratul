@@ -63,7 +63,9 @@ Krok 'Transakcje' {
        "WHERE t.MON`$TIMESTAMP < DATEADD(-$TransGodz HOUR TO CURRENT_TIMESTAMP) AND a.MON`$ATTACHMENT_ID <> CURRENT_CONNECTION;"
   $dl = @(Sql $q | Where-Object { $_ -like 'T|*' })
   foreach ($l in $dl) { $p = $l -split '\|'
-    $w.ostrzezenia += "Transakcja $($p[1]) otwarta od $($p[2].Substring(0,16)) - $($p[3]) $(Split-Path $p[4] -Leaf) ($($p[5]))" }
+    $proc = if ("$($p[4])".Trim()) { Split-Path $p[4] -Leaf } else { '(proces nieznany)' }
+    $od16 = "$($p[2])"; if ($od16.Length -gt 16) { $od16 = $od16.Substring(0,16) }
+    $w.ostrzezenia += "Transakcja $($p[1]) otwarta od $od16 - $($p[3]) $proc ($($p[5]))" }
   $pol = @(Sql "SELECT 'A|' || COUNT(*) FROM MON`$ATTACHMENTS WHERE MON`$ATTACHMENT_ID <> CURRENT_CONNECTION AND MON`$SYSTEM_FLAG = 0;" |
            Where-Object { $_ -like 'A|*' })
   $w.polaczenia = if ($pol) { [int]($pol[0].Substring(2)) } else { 0 }
